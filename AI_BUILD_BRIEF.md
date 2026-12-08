@@ -17,6 +17,11 @@
 > **NOT built yet:** Floor 3, Floor 4, race track. That is what this file is about.
 > Floor 5 (monsters), the roof boss OpenClaw, fireball, and glide are **out of scope**
 > — do not touch them.
+>
+> **Models:** every model this brief lists is committed in this repo under
+> `models/swap_src/` — clone the repo and you have them. Do NOT look in
+> `~/workspace/browser_downloads/`; those are Playto's local copies, not the
+> source of truth. Local-only files are how agents fall out of sync.
 
 ---
 
@@ -60,7 +65,7 @@ you ship in your report):**
 **Decor — already downloaded and verified on disk (do NOT re-hunt, do NOT Kilnz-build
 these; the spec/todo line saying "security props not in final batch" is STALE):**
 
-All in `~/workspace/browser_downloads/node-session-57ac0406-bb64-4a54-8844-78726073db07/`:
+All in `models/swap_src/` in this repo (committed — clone and they're there):
 
 | file | what it is |
 | --- | --- |
@@ -184,18 +189,17 @@ report. Do not delete it, do not leave it overlapping the track.
 never Original). Normalise with `tools/normalize_models.py`, place in
 `models/swap/`, update `models/swap/_report.json`:**
 
-- vinish modular Race Track Kit, in
-  `~/workspace/browser_downloads/node-session-57ac0406-bb64-4a54-8844-78726073db07/`:
+- vinish modular Race Track Kit, in `models/swap_src/` in this repo:
   `71-race-track-straight`, `72-race-track-curve`, `73-race-track-banked-curve`,
   `74-race-track-chicane`, `75-race-track-start-finish`, `76-race-track-loop`,
   `77-race-track-jump-ramp`, `78-race-track-slope`, `79-race-track-bridge`.
   (Items 79 and 80 are byte-identical duplicates — use either.)
-- Circuit pieces, in `~/workspace/browser_downloads/sess-3930678424/`:
+- Circuit pieces, in `models/swap_src/` in this repo:
   `80-race-track-bridge` (duplicate of 79), `81-race-track-crossroads`,
   `82-race-track-tunnel`, `83-race-checkpoint-arch`, `84-race-grandstand`,
   `85-race-pit-garage`, `86-pit-garage-block`, `87-start-finish-gantry`,
   `88-covered-race-grandstand`, `89-race-control-tower`.
-- Go-kart set, in `~/workspace/browser_downloads/sess-3930678424/`, generic
+- Go-kart set, in `models/swap_src/` in this repo, generic
   `model.glb` filenames — **verify contents before use, identity is by download
   sequence**: `90` tyre stack, `91` flag/marshal post, `92` go-kart gantry,
   `93` kerb section, `94` bollard cone, `95` apex marker cone.
@@ -244,7 +248,7 @@ separately (Playto). The drivable car is the NEXT build after the track.
 - **Sketchfab rule (for any model you touch):** converted glTF/GLB copy at 1K/2K
   textures, never Original. Every model in this brief is already downloaded —
   you should not need to download anything.
-- **If a model file listed in this brief does not exist on your machine, STOP.**
+- **If a model file listed in this brief does not exist in your clone (under `models/swap_src/`), STOP.**
   Do not re-download it, do not substitute a different model, do not guess.
   Write a `BLOCKED` report (Section 4) listing the missing files and stop.
 
