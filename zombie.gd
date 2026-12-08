@@ -247,7 +247,13 @@ func _process(delta: float) -> void:
 	if game.mine_hit_at(next):
 		if not is_alive():
 			return
-	global_position = next
+	# Collision avoidance in the free-roam town (v1.9.0): zombies slide
+	# along building walls instead of walking through them. Wave levels
+	# have no town footprints, so this only engages in roam.
+	var final_pos: Vector3 = next
+	if game.state == "roam" and game.has_method("roam_slide_step"):
+		final_pos = game.roam_slide_step(global_position, step)
+	global_position = final_pos
 	rotation.y = atan2(dir.x, dir.z)
 	_walk_phase += delta * speed * 3.2
 	var swing := sin(_walk_phase) * 0.45

@@ -189,8 +189,36 @@ static func play_shotgun(parent: Node) -> void:
 	play(parent, shotgun(), "SFX", -4.0, randf_range(0.95, 1.03))
 
 
+static func chatter() -> AudioStreamWAV:
+	return _cached("chatter", func() -> AudioStreamWAV:
+		# Short murmur: syllable-like blips of band-passed noise, like
+		# overheard conversation. Not words — just the sound of talking.
+		var dur := 0.9
+		var n := int(RATE * dur)
+		var out := PackedFloat32Array()
+		out.resize(n)
+		var last := 0.0
+		var t0 := 0.0
+		var blip := 220.0
+		for i in n:
+			var t := float(i) / RATE
+			if t - t0 > 0.12:
+				t0 = t
+				blip = randf_range(180.0, 320.0)
+			var w := randf_range(-1.0, 1.0)
+			last = last + 0.08 * (w - last)
+			var env := 0.6 + 0.4 * sin(TAU * 3.0 * t)
+			out[i] = (last * 1.4 + sin(TAU * blip * t) * 0.12) * env * exp(-t * 1.2)
+		return _wav(out)
+	)
+
+
 static func play_groan(parent: Node, dist: float) -> void:
 	play(parent, groan(), "SFX", clampf(-10.0 - dist * 0.55, -34.0, -8.0), randf_range(0.85, 1.2))
+
+
+static func play_chatter(parent: Node, dist: float) -> void:
+	play(parent, chatter(), "SFX", clampf(-14.0 - dist * 0.6, -32.0, -12.0), randf_range(0.9, 1.15))
 
 
 static func play_pickup(parent: Node) -> void:

@@ -46,12 +46,16 @@ var _rng := RandomNumberGenerator.new()
 
 # Free-roam town state (v1.7.0): Noise (Saints Row notoriety), roam spawns,
 # ambient flicker/groans, fireball cooldown, boss cutscenes, pause map.
+# v1.9.0 adds the ambient population: NPCs and traffic live in _npcs /
+# _traffic and tick themselves in _process while state == "roam".
 var _noise := 0.0
 var _roam_t := 0.0
 var _roam_exit_t := 0.0
 var _roam_exit_armed := false
 var _groan_t := 5.0
 var _flicker_lights: Array = []
+var _npcs: Array = []
+var _traffic: Array = []
 var _power_cds := {}
 var _cutscene_t := 0.0
 
@@ -526,6 +530,76 @@ func _build_town() -> void:
 	# A couple of parked cars for texture.
 	_build_car(Vector3(-4, 0, -8), 0.1, false, "purple")
 	_build_car(Vector3(5, 0, 10), 3.2, false, "blue")
+	# Ambient population: sidewalk NPCs + road traffic (v1.9.0).
+	_build_ambient()
+
+
+# Ambient town (v1.9.0): healthy NPCs on the sidewalks, traffic on the
+# roads. Routes come from TownData so the real-map rebuild can swap
+# them without touching this code.
+func _build_ambient() -> void:
+	# 10 walkers, dealt round-robin across the 4 routes and spread
+	# along each one so they don't bunch up at the same end.
+	for i in range(10):
+		var route: Array = TownData.NPC_ROUTES[i % TownData.NPC_ROUTES.size()]
+		var npc := TownNPC.new()
+		npc.game = self
+		npc.route = route
+		npc.route_i = 1 if (i / 4) % 2 == 0 else 0
+		npc.speed = _rng.randf_range(1.0, 1.5)
+		var a: Vector3 = route[0]
+		var b: Vector3 = route[1]
+		npc.position = a.lerp(b, float(i / 4) * 0.45)
+		add_child(npc)
+		_npcs.append(npc)
+	for s in TownData.TRAFFIC_SPAWNS:
+		var spec: Dictionary = s
+		var loop_def: Dictionary = TownData.TRAFFIC_LOOPS[int(spec["loop"])]
+		var v := TrafficVehicle.new()
+		v.game = self
+		v.kind = String(spec["kind"])
+		v.variant = String(spec["variant"])
+		v.waypoints = loop_def["points"]
+		v.loop = bool(loop_def["loop"])
+		v.wp_i = 1 if int(spec["at"]) == 0 else 0
+		var start: Vector3 = (loop_def["points"] as Array)[int(spec["at"])]
+		v.position = start
+		add_child(v)
+		_traffic.append(v)
+
+
+# Collision avoidance (v1.9.0): is this ground point inside a town
+# building footprint? Mirrors exactly what _build_town built — the
+# four district blocks (z = -32 and -6 on both sides; z = 20 is skipped
+# by the cross-street rule), the tower, and the shack — with a 0.5 m
+# margin so walkers don't scrape the walls. NPCs, traffic-adjacent
+# checks and roam zombies all use this one test.
+func roam_blocked(p: Vector3) -> bool:
+	for sx in [-1.0, 1.0]:
+		for z in [-32.0, -6.0]:
+			if absf(p.x - sx * 14.0) <= 4.5 and absf(p.z - z) <= 5.5:
+				return true
+	if absf(p.x - TOWN_TOWER_POS.x) <= 4.5 and absf(p.z - TOWN_TOWER_POS.z) <= 5.25:
+		return true
+	if absf(p.x - TOWN_SHACK_POS.x) <= 4.5 and absf(p.z - TOWN_SHACK_POS.z) <= 3.5:
+		return true
+	return false
+
+
+# Step toward a point without entering a building: full step if clear,
+# else slide along one axis, else stay put. Used by roam zombies and
+# fleeing NPCs — nobody in the town walks through walls anymore.
+func roam_slide_step(from: Vector3, step: Vector3) -> Vector3:
+	var target := from + step
+	if not roam_blocked(target):
+		return target
+	var sx := from + Vector3(step.x, 0, 0)
+	if not roam_blocked(sx):
+		return sx
+	var sz := from + Vector3(0, 0, step.z)
+	if not roam_blocked(sz):
+		return sz
+	return from
 
 
 func _build_town_block(pos: Vector3, w: float, d: float, hgt: float, win_mat: Material) -> void:
