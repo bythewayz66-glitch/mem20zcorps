@@ -25,6 +25,10 @@ var token_min := 1
 var token_max := 2
 var state := "walk"
 var alive := true
+# Tower hiders (v1.11.0): dormant zombies stand still and silent until the
+# player gets within dormant_range, then they wake and chase.
+var dormant := false
+var dormant_range := 8.0
 
 var _attack_cd := 0.0
 var _groan_cd := 0.0
@@ -214,6 +218,12 @@ func _process(delta: float) -> void:
 	var to_player: Vector3 = player.global_position - global_position
 	to_player.y = 0.0
 	var dist := to_player.length()
+	# Dormant hiders wait silently until the player is close, then wake.
+	if dormant:
+		if dist <= dormant_range:
+			dormant = false
+		else:
+			return
 	if _groan_cd <= 0.0:
 		_groan_cd = _rng.randf_range(4.0, 9.0)
 		if dist < 26.0:
@@ -247,12 +257,13 @@ func _process(delta: float) -> void:
 	if game.mine_hit_at(next):
 		if not is_alive():
 			return
-	# Collision avoidance in the free-roam town (v1.9.0): zombies slide
-	# along building walls instead of walking through them. Wave levels
-	# have no town footprints, so this only engages in roam.
+	# Collision avoidance in the free-roam town (v1.9.0) and the tower
+	# interior (v1.11.0): zombies slide along walls instead of walking
+	# through them. Wave levels have no footprints, so this only engages
+	# in roam and tower states.
 	var final_pos: Vector3 = next
-	if game.state == "roam" and game.has_method("roam_slide_step"):
-		final_pos = game.roam_slide_step(global_position, step)
+	if (game.state == "roam" or game.state == "tower") and game.has_method("slide_step"):
+		final_pos = game.slide_step(global_position, step)
 	global_position = final_pos
 	rotation.y = atan2(dir.x, dir.z)
 	_walk_phase += delta * speed * 3.2

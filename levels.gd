@@ -3,6 +3,11 @@ extends RefCounted
 ## The 6 level arenas of the ZCorpse world map. Each reuses the same wave /
 ## token / upgrade systems with its own layout, mood and difficulty tuning.
 ## Level 6 is the free-roam town (v1.7.0): no waves, the whole town is open.
+## Level 7 is the tower interior (v1.11.0): a clear-out floor, not a wave
+## level — it is entered from the town streets, never from the world map.
+
+const TOWN_INDEX := 5
+const TOWER_F1_INDEX := 6
 
 const LEVELS: Array = [
 	{
@@ -64,6 +69,16 @@ const LEVELS: Array = [
 		"fog": Color(0.05, 0.06, 0.09), "fog_density": 0.014,
 		"sky_top": Color(0.01, 0.02, 0.06), "sky_horizon": Color(0.10, 0.10, 0.16),
 		"moon": Color(0.7, 0.8, 0.95), "ground": Color(0.09, 0.09, 0.10),
+	},
+	{
+		"name": "Opencode Inc — Floor 1", "short": "Tower F1",
+		"desc": "Inside the tower. 45 employees and visitors — some chase, some hide till you're close. Clear the floor.",
+		"layout": "tower", "target_waves": 0,
+		"count_mul": 1.0, "hp_mul": 1.15, "speed_mul": 1.1,
+		"half": 13.0, "fence": false,
+		"fog": Color(0.06, 0.06, 0.05), "fog_density": 0.008,
+		"sky_top": Color(0.02, 0.02, 0.02), "sky_horizon": Color(0.10, 0.09, 0.06),
+		"moon": Color(0.9, 0.75, 0.45), "ground": Color(0.14, 0.14, 0.17),
 	},
 ]
 

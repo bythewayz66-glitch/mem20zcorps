@@ -59,6 +59,15 @@ var _traffic: Array = []
 var _power_cds := {}
 var _cutscene_t := 0.0
 
+# Tower side quest state (v1.11.0): Opencode Inc, entered from the town
+# streets through the tower door. _tower_solids are the interior
+# furniture footprints (desks, cubicles, pillars) zombies slide around.
+var _tower_solids: Array = []
+var _tower_cleared := false
+var _tower_def: Dictionary = {}
+var _prompt_action := ""
+var _interact_pressed := false
+
 # HUD / input state.
 var hud: CanvasLayer
 var touch_mode := false
@@ -94,6 +103,9 @@ var _fire_btn: Button
 var _reload_btn: Button
 var _jump_btn: Button
 var _weapon_btn: Button
+var _interact_btn: Button
+var _prompt_label: Label
+var _fade_rect: ColorRect
 var _joy_base: Panel
 var _joy_knob: Panel
 var _breather_panel: PanelContainer
@@ -144,6 +156,18 @@ func _ready() -> void:
 		kills = 0
 		wave = 1
 		_show_banner("FREE ROAM — LA JARA")
+	elif String(level["layout"]) == "tower":
+		# Tower side quest (v1.11.0): a clear-out floor, not a wave level.
+		# All 45 zombies are on the floor from the start — some chase,
+		# some hide till the player is close. Clear them all, then the
+		# stairwell opens and the player leaves back to the streets.
+		state = "tower"
+		score = 0
+		kills = 0
+		wave = 1
+		_tower_def = TowerData.floor_def(1)
+		_spawn_tower_floor()
+		_show_banner("OPENCODE INC — FLOOR 1")
 	else:
 		_apply_home_upgrades()
 		# Resume a saved run, or start fresh.
@@ -319,6 +343,8 @@ func _build_arena() -> void:
 			_build_road()
 		"town":
 			_build_town()
+		"tower":
+			_build_tower_floor()
 
 
 func _build_fence() -> void:
@@ -432,6 +458,115 @@ func _build_interior() -> void:
 	_box(self, Vector3(6, 0.05, 4), Vector3(0, 0.08, 0), _mat(Color(0.45, 0.12, 0.10)), false)
 	_porch_lights.append(_light(self, Vector3(-6, 3.0, -6), Color(1.0, 0.7, 0.35), 1.4, 12.0))
 	_porch_lights.append(_light(self, Vector3(6, 3.0, 6), Color(1.0, 0.7, 0.35), 1.4, 12.0))
+
+
+func _build_tower_floor() -> void:
+	# Opencode Inc, Floor 1 (v1.11.0): a 26x26 m office floor. The player
+	# comes in the south door (sealed behind them — no way back but the
+	# stairwell) and leaves through the north stairwell once the floor
+	# is clear. Interiors are their own space, bigger than the tower's
+	# street footprint — the classic way to fit 45 zombies in a building
+	# whose outside is 8x9.5 m.
+	var h := arena_half
+	var wall_mat := _mat(Color(0.16, 0.19, 0.22))
+	var floor_mat := _mat(Color(0.13, 0.13, 0.16))
+	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), floor_mat, false)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, -h), wall_mat, true)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, h), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(-h, 2.0, 0), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(h, 2.0, 0), wall_mat, true)
+	# Entry door (south, sealed) and stairwell door (north, the way out).
+	var door_mat := _mat(Color(0.09, 0.31, 0.23))
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, h - 0.25), door_mat, false)
+	var stair_mat := _mat(Color(0.55, 0.55, 0.58), 0.4, 0.7)
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, -h + 0.25), stair_mat, false)
+	var stair_sign := Label3D.new()
+	stair_sign.text = "STAIRWELL"
+	stair_sign.font_size = 96
+	stair_sign.pixel_size = 0.008
+	stair_sign.position = Vector3(0, 3.4, -h + 0.35)
+	stair_sign.modulate = Color(1.0, 0.8, 0.3)
+	add_child(stair_sign)
+	var floor_sign := Label3D.new()
+	floor_sign.text = "OPENCODE INC — FLOOR 1"
+	floor_sign.font_size = 96
+	floor_sign.pixel_size = 0.008
+	floor_sign.position = Vector3(0, 3.4, h - 0.35)
+	floor_sign.rotation.y = PI
+	floor_sign.modulate = Color(0.6, 0.95, 0.85)
+	add_child(floor_sign)
+	# Office furniture. Every piece registers in _tower_solids so the
+	# zombies slide around it instead of walking through the desks.
+	var desk_mat := _mat(Color(0.30, 0.24, 0.16))
+	var screen_mat := _mat(Color(0.10, 0.25, 0.30), 0.3, 0.0, Color(0.15, 0.45, 0.55), 1.2)
+	var part_mat := _mat(Color(0.35, 0.38, 0.42))
+	var pillar_mat := _mat(Color(0.22, 0.24, 0.28))
+	for dx in [-6.0, 6.0]:
+		for dz in [-7.0, -1.0, 5.0]:
+			_box(self, Vector3(2.2, 0.75, 1.2), Vector3(dx, 0.375, dz), desk_mat, true)
+			_box(self, Vector3(0.9, 0.6, 0.08), Vector3(dx, 1.05, dz - 0.45), screen_mat, false)
+			_tower_solids.append({"x": dx, "z": dz, "w": 2.2, "d": 1.2})
+	for px in [-3.0, 3.0]:
+		for pz in [-1.0, 5.0]:
+			_box(self, Vector3(0.15, 1.5, 3.0), Vector3(px, 0.75, pz), part_mat, true)
+			_tower_solids.append({"x": px, "z": pz, "w": 0.15, "d": 3.0})
+	for px in [-9.0, 9.0]:
+		for pz in [-9.0, 9.0]:
+			_box(self, Vector3(0.6, 4.0, 0.6), Vector3(px, 2.0, pz), pillar_mat, true)
+			_tower_solids.append({"x": px, "z": pz, "w": 0.6, "d": 0.6})
+	_box(self, Vector3(3.0, 1.0, 0.8), Vector3(0, 0.5, 8.0), _mat(Color(0.25, 0.28, 0.32)), true)
+	_tower_solids.append({"x": 0.0, "z": 8.0, "w": 3.0, "d": 0.8})
+	# Elevator doors on the east wall (decor — they don't open yet).
+	for ez in [-3.0, 3.0]:
+		_box(self, Vector3(0.2, 2.6, 1.6), Vector3(h - 0.2, 1.3, ez), stair_mat, false)
+	# Plants in the corners (decor, no collision).
+	var plant_mat := _mat(Color(0.12, 0.35, 0.14))
+	for px in [-11.0, 11.0]:
+		_cyl(self, 0.35, 0.3, 0.5, Vector3(px, 0.25, -11.0), _mat(Color(0.30, 0.22, 0.14)), false)
+		_cyl(self, 0.25, 0.45, 1.1, Vector3(px, 1.0, -11.0), plant_mat, false)
+	# Warm ceiling lights.
+	for lp in [Vector3(-6, 3.2, -4), Vector3(6, 3.2, -4), Vector3(0, 3.2, 6)]:
+		_porch_lights.append(_light(self, lp, Color(1.0, 0.95, 0.8), 1.6, 14.0))
+
+
+# Tower floor 1 spawn (v1.11.0): all zombies on the floor at once, in
+# open floor space — never inside a desk, never on top of the player.
+# The first `hiders` zombies are dormant: they stand still until the
+# player gets within HIDER_RANGE.
+func _spawn_tower_floor() -> void:
+	var count := int(_tower_def.get("count", 45))
+	var hiders := int(_tower_def.get("hiders", 15))
+	var placed: Array = []
+	for i in range(count):
+		var pos := _tower_spawn_point(placed)
+		var z := spawn_zombie_at(pos)
+		if i < hiders:
+			z.dormant = true
+			z.dormant_range = TowerData.HIDER_RANGE
+			# Hiders face a random way, so they read as people standing
+			# at their desks — not a crowd staring at the door.
+			z.rotation.y = _rng.randf() * TAU
+		placed.append(pos)
+
+
+func _tower_spawn_point(placed: Array) -> Vector3:
+	for attempt in range(60):
+		var p := Vector3(_rng.randf_range(-11.5, 11.5), 0, _rng.randf_range(-11.5, 11.5))
+		if tower_blocked(p):
+			continue
+		if player != null and p.distance_to(player.global_position) < 4.0:
+			continue
+		var ok := true
+		for q in placed:
+			if p.distance_to(q as Vector3) < 1.2:
+				ok = false
+				break
+		if not ok:
+			continue
+		return p
+	# All 60 tries crowded out: fall back to open floor near the north
+	# end (verified clear of furniture in _build_tower_floor).
+	return Vector3(0, 0, -8.0)
 
 
 func _build_street() -> void:
@@ -679,6 +814,41 @@ func roam_slide_step(from: Vector3, step: Vector3) -> Vector3:
 	return from
 
 
+# Tower interior collision (v1.11.0): walls plus every furniture footprint
+# in _tower_solids, with a 0.4 m margin so zombies don't clip desk edges.
+func tower_blocked(p: Vector3) -> bool:
+	if absf(p.x) >= arena_half - 0.5 or absf(p.z) >= arena_half - 0.5:
+		return true
+	for s in _tower_solids:
+		var sd: Dictionary = s
+		if absf(p.x - float(sd["x"])) <= float(sd["w"]) / 2.0 + 0.4 and absf(p.z - float(sd["z"])) <= float(sd["d"]) / 2.0 + 0.4:
+			return true
+	return false
+
+
+func tower_slide_step(from: Vector3, step: Vector3) -> Vector3:
+	var target := from + step
+	if not tower_blocked(target):
+		return target
+	var sx := from + Vector3(step.x, 0, 0)
+	if not tower_blocked(sx):
+		return sx
+	var sz := from + Vector3(0, 0, step.z)
+	if not tower_blocked(sz):
+		return sz
+	return from
+
+
+# One slide entry point for zombies: roam town, tower interior, or plain
+# step everywhere else (wave levels have no footprints).
+func slide_step(from: Vector3, step: Vector3) -> Vector3:
+	if state == "roam":
+		return roam_slide_step(from, step)
+	if state == "tower":
+		return tower_slide_step(from, step)
+	return from + step
+
+
 func _build_flicker_lamp(pos: Vector3) -> void:
 	_cyl(self, 0.09, 0.12, 5.0, pos + Vector3(0, 2.5, 0), _mat(Color(0.15, 0.15, 0.16)), false)
 	_box(self, Vector3(0.7, 0.18, 0.3), pos + Vector3(0, 5.0, 0), _mat(Color(0.15, 0.15, 0.16)), false)
@@ -776,6 +946,9 @@ func _build_player() -> void:
 	if String(level["layout"]) == "town":
 		# Free roam starts at 410 Main St, the real address (v2.0.0).
 		player.position = TownReal.PLAYER_START + Vector3(0, 0.2, 0)
+	if String(level["layout"]) == "tower":
+		# Tower floor: in through the south door, stairwell to the north.
+		player.position = Vector3(0, 0.2, arena_half - 2)
 	add_child(player)
 	player.sensitivity = float(GameOptions.getv("sensitivity", 1.0))
 	player.died.connect(_on_player_died)
@@ -1270,6 +1443,104 @@ func _roam_tick(delta: float) -> void:
 		_street_label.text = sn.to_upper() if sn != "" else "LA JARA"
 	if _map_view != null and _map_overlay.visible:
 		_map_view.queue_redraw()
+	# Tower door: walk up to Opencode Inc to enter floor 1.
+	var door := TOWN_TOWER_POS + Vector3(0, 0, 5.6)
+	if player != null and player.global_position.distance_to(door) < TowerData.DOOR_RANGE:
+		_show_prompt("ENTER OPENCODE INC — FLOOR 1  [E]", "enter_tower")
+	elif _prompt_action == "enter_tower":
+		_hide_prompt()
+
+
+# ---------------------------------------------------------------- tower side quest (v1.11.0)
+
+func _tower_tick(delta: float) -> void:
+	# Floor clear fires once, the moment the last zombie dies.
+	if not _tower_cleared and zombies.is_empty():
+		_tower_floor_cleared()
+	# Stairwell prompt: leave once the floor is clear, otherwise the
+	# door tells the player what is left to do.
+	var stair := Vector3(0, 0, -arena_half + 1.5)
+	if player != null and player.global_position.distance_to(stair) < TowerData.DOOR_RANGE:
+		if _tower_cleared:
+			_show_prompt("LEAVE THE TOWER  [E]", "exit_tower")
+		else:
+			_show_prompt("STAIRWELL — CLEAR FLOOR 1 FIRST", "")
+	elif _prompt_action == "exit_tower" or (_prompt_action == "" and _prompt_label != null and _prompt_label.visible):
+		_hide_prompt()
+
+
+func _tower_floor_cleared() -> void:
+	_tower_cleared = true
+	var first := int(save_data.get("tower_floor", 0)) < 1
+	if first:
+		save_data["tower_floor"] = 1
+		save_data["tokens"] = int(save_data["tokens"]) + TowerData.CLEAR_BONUS
+		GameSave.write_save(save_data)
+		_show_banner("FLOOR 1 CLEAR!  +%d TOKENS" % TowerData.CLEAR_BONUS)
+	else:
+		_show_banner("FLOOR 1 CLEAR!")
+	AudioGen.play_pickup(self)
+	_update_hud_all()
+
+
+# Door transitions use a fade to black, per Jesse's rule (Dec 8, 2026):
+# entering a door fades to black and fades in in the new scene. The
+# scene reloads with the other level — the fade rect starts black in
+# _build_hud and fades in on every load.
+func _enter_tower() -> void:
+	if state != "roam":
+		return
+	GameSave.launch_level = Levels.TOWER_F1_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _exit_tower() -> void:
+	if state != "tower" or not _tower_cleared:
+		return
+	GameSave.launch_level = Levels.TOWN_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _fade_out_and_change_scene() -> void:
+	_fade_to(1.0, 0.4)
+	await get_tree().create_timer(0.45).timeout
+	get_tree().change_scene_to_file("res://game.tscn")
+
+
+func _fade_to(a: float, dur: float) -> void:
+	if _fade_rect == null:
+		return
+	var tw := create_tween()
+	tw.tween_property(_fade_rect, "modulate:a", a, dur)
+
+
+# Interact prompt (E key / USE button): one label, one pending action.
+func _show_prompt(text: String, action: String) -> void:
+	if _prompt_label == null:
+		return
+	_prompt_label.text = text
+	_prompt_label.visible = true
+	_prompt_action = action
+	if _interact_btn != null:
+		_interact_btn.visible = touch_mode
+
+
+func _hide_prompt() -> void:
+	if _prompt_label != null:
+		_prompt_label.visible = false
+	_prompt_action = ""
+	if _interact_btn != null:
+		_interact_btn.visible = false
+
+
+func _do_prompt_action() -> void:
+	match _prompt_action:
+		"enter_tower":
+			_enter_tower()
+		"exit_tower":
+			_exit_tower()
 
 
 func has_power(id: String) -> bool:
@@ -1291,7 +1562,7 @@ func unlock_power(id: String) -> void:
 # A power only fires when it is unlocked (earned by clearing content)
 # and off cooldown. Each power id is also its input action name.
 func _use_power(id: String) -> void:
-	if state != "wave" and state != "roam":
+	if state != "wave" and state != "roam" and state != "tower":
 		return
 	if float(_power_cds.get(id, 0.0)) > 0.0:
 		return
@@ -1884,6 +2155,13 @@ func _build_hud() -> void:
 	)
 	_weapon_btn.visible = touch_mode
 	hud.add_child(_weapon_btn)
+	_interact_btn = _hbutton("USE", 18)
+	_interact_btn.custom_minimum_size = Vector2(110, 56)
+	_interact_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_interact_btn.position = Vector2(-400, -260)
+	_interact_btn.pressed.connect(func() -> void: _interact_pressed = true)
+	_interact_btn.visible = false
+	hud.add_child(_interact_btn)
 	_build_breather_panel()
 	_build_pause_panel()
 	_build_over_panel()
@@ -1902,6 +2180,23 @@ func _build_hud() -> void:
 			_pause_panel.visible = true
 	)
 	hud.add_child(_options)
+	# Interact prompt (v1.11.0): bottom-center, shown near doors.
+	_prompt_label = _hlabel("", 26, Color(1.0, 0.85, 0.3))
+	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt_label.position = Vector2(-400, -190)
+	_prompt_label.size = Vector2(800, 40)
+	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_label.visible = false
+	hud.add_child(_prompt_label)
+	# Fade-to-black rect for door transitions (v1.11.0): added last so it
+	# draws over everything. Starts black and fades in on every load;
+	# door entries fade it back out before the scene change.
+	_fade_rect = ColorRect.new()
+	_fade_rect.color = Color(0, 0, 0, 1)
+	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_fade_rect)
+	_fade_to(0.0, 0.6)
 
 
 func _panel_center(min_size: Vector2) -> PanelContainer:
@@ -2055,6 +2350,8 @@ func _flash_damage() -> void:
 func _update_hud_all() -> void:
 	if String(level["layout"]) == "town":
 		_wave_label.text = "FREE ROAM — LA JARA"
+	elif String(level["layout"]) == "tower":
+		_wave_label.text = "OPENCODE INC — FLOOR 1"
 	else:
 		_wave_label.text = "WAVE %d / %d" % [wave, int(level["target_waves"])]
 	_left_label.text = "ZOMBIES: %d" % (spawn_queue + zombies.size())
@@ -2284,11 +2581,12 @@ func _process(delta: float) -> void:
 	# Desktop top-down aim follows the mouse.
 	if player.view_mode == 2 and not touch_mode:
 		_set_aim_from_screen(get_viewport().get_mouse_position())
-	# Firing intent — only during a wave, or while free-roaming the town.
+	# Firing intent — only during a wave, while free-roaming the town,
+	# or inside the tower.
 	if touch_mode:
-		player.want_fire = (_fire_held or _aim_dragging) and (state == "wave" or state == "roam")
+		player.want_fire = (_fire_held or _aim_dragging) and (state == "wave" or state == "roam" or state == "tower")
 	else:
-		player.want_fire = _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (state == "wave" or state == "roam")
+		player.want_fire = _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (state == "wave" or state == "roam" or state == "tower")
 	# Turrets fight on their own during a wave.
 	if state == "wave" and not _turrets.is_empty():
 		_fire_turrets(delta)
@@ -2310,6 +2608,9 @@ func _process(delta: float) -> void:
 		player.switch_weapon(5)
 	if Input.is_action_just_pressed("view_toggle"):
 		cycle_view()
+	if Input.is_action_just_pressed("interact") or _interact_pressed:
+		_interact_pressed = false
+		_do_prompt_action()
 	for id in Powers.ids():
 		if Input.is_action_just_pressed(id):
 			_use_power(id)
@@ -2318,6 +2619,11 @@ func _process(delta: float) -> void:
 	# Free roam: no waves, no breather — the town runs on its own clock.
 	if state == "roam":
 		_roam_tick(delta)
+		_update_hud_all()
+		return
+	# Tower floor: no waves, no breather — clear the floor, then leave.
+	if state == "tower":
+		_tower_tick(delta)
 		_update_hud_all()
 		return
 	# Breather countdown.

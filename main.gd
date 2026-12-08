@@ -60,7 +60,9 @@ func _ready() -> void:
 	vb.add_child(map_btn)
 	_roam_btn = _button("FREE ROAM — LA JARA", 32)
 	_roam_btn.pressed.connect(func() -> void:
-		GameSave.launch_level = Levels.count() - 1
+		# Town is index 5 — the tower floor (index 6) is entered from
+		# the streets, never from the title screen.
+		GameSave.launch_level = Levels.TOWN_INDEX
 		GameSave.launch_run = {}
 		get_tree().change_scene_to_file("res://game.tscn")
 	)

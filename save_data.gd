@@ -36,6 +36,7 @@ static func default_save() -> Dictionary:
 		"best": {},
 		"powers": [],
 		"districts_cleared": [],
+		"tower_floor": 0,
 		"run": null,
 	}
 
