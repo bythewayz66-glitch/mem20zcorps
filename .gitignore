@@ -6,3 +6,6 @@
 
 # Exported APKs
 *.apk
+
+# Test run logs
+tests/*.log
