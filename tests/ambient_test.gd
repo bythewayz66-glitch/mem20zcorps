@@ -21,10 +21,10 @@ func _check(label: String, cond: bool) -> void:
 
 func _init() -> void:
 	# 1. Route data exists and is shaped right.
-	_check("4 NPC sidewalk routes", TownData.NPC_ROUTES.size() == 4)
-	_check("5 traffic loops", TownData.TRAFFIC_LOOPS.size() == 5)
-	_check("7 traffic spawns", TownData.TRAFFIC_SPAWNS.size() == 7)
-	for r in TownData.NPC_ROUTES:
+	_check("4 NPC sidewalk routes", TownReal.NPC_ROUTES.size() == 4)
+	_check("4 traffic loops", TownReal.TRAFFIC_LOOPS.size() == 4)
+	_check("7 traffic spawns", TownReal.TRAFFIC_SPAWNS.size() == 7)
+	for r in TownReal.NPC_ROUTES:
 		_check("NPC route has 2 endpoints", (r as Array).size() == 2)
 	# 2. Boot the town.
 	GameSave.launch_level = 5
@@ -34,26 +34,33 @@ func _init() -> void:
 	await process_frame
 	await process_frame
 	_check("town boots into roam state", game.state == "roam")
-	# 3. Collision footprints match what _build_town built.
-	_check("inside west block is blocked", game.roam_blocked(Vector3(-14, 0, -6)))
-	_check("inside east block is blocked", game.roam_blocked(Vector3(14, 0, -32)))
-	_check("inside tower is blocked", game.roam_blocked(Vector3(0, 0, -40)))
-	_check("inside shack is blocked", game.roam_blocked(Vector3(-30, 0, 28)))
+	# 3. Collision footprints match the real town (TownReal buildings).
+	var b0: Dictionary = TownReal.BUILDINGS[0]
+	_check("inside a real building is blocked",
+		game.roam_blocked(Vector3(float(b0["x"]), 0, float(b0["z"]))))
+	_check("inside tower is blocked", game.roam_blocked(TownReal.TOWER_POS))
+	_check("inside shack is blocked", game.roam_blocked(TownReal.SHACK_POS))
+	_check("410 Main spawn is open", not game.roam_blocked(TownReal.PLAYER_START))
+	_check("track lot is open", not game.roam_blocked(TownReal.TRACK_POS))
+	_check("sidewalk is open", not game.roam_blocked((TownReal.NPC_ROUTES[0] as Array)[0]))
 	_check("Main Street is open", not game.roam_blocked(Vector3(0, 0, 0)))
-	_check("cross street is open", not game.roam_blocked(Vector3(0, 0, 16)))
-	_check("track lot is open", not game.roam_blocked(Vector3(30, 0, 28)))
-	_check("sidewalk is open", not game.roam_blocked(Vector3(6.5, 0, 0)))
-	_check("z=20 has no block (cross-street skip)", not game.roam_blocked(Vector3(14, 0, 20)))
-	# 4. Slide step: into a wall slides along it, open road is a full step.
-	var slid: Vector3 = game.roam_slide_step(Vector3(-9, 0, -6), Vector3(-2, 0, 1))
-	_check("slide along wall keeps x, moves z", slid.x == -9.0 and slid.z == -5.0)
+	# 4. Slide step against a real wall: the Subway's east face (outward
+	# is +x there, so from sits just outside the inset footprint).
+	var b1: Dictionary = TownReal.BUILDINGS[1]
+	var bx := float(b1["x"])
+	var bz := float(b1["z"])
+	var bw := float(b1["w"])
+	var face_x := bx + bw / 2.0 - 1.5  # east edge of the inset footprint
+	var slid: Vector3 = game.roam_slide_step(Vector3(face_x + 0.5, 0, bz), Vector3(-1, 0, 1))
+	_check("slide along wall keeps x, moves z",
+		absf(slid.x - (face_x + 0.5)) < 0.01 and absf(slid.z - (bz + 1.0)) < 0.01)
 	var open_step: Vector3 = game.roam_slide_step(Vector3(0, 0, 0), Vector3(1, 0, 0))
 	_check("open step is full step", open_step == Vector3(1, 0, 0))
-	var stuck: Vector3 = game.roam_slide_step(Vector3(-10.2, 0, -6), Vector3(-1, 0, 0))
-	_check("step straight into wall stays put", stuck == Vector3(-10.2, 0, -6))
+	var stuck: Vector3 = game.roam_slide_step(Vector3(face_x + 0.2, 0, bz), Vector3(-1, 0, 0))
+	_check("step straight into wall stays put", stuck == Vector3(face_x + 0.2, 0, bz))
 	# 5. Every route point is clear of buildings (sampled every 2 m).
 	var routes_clear := true
-	for r in TownData.NPC_ROUTES:
+	for r in TownReal.NPC_ROUTES:
 		var a: Vector3 = (r as Array)[0]
 		var b: Vector3 = (r as Array)[1]
 		var n := int(a.distance_to(b) / 2.0)
@@ -62,7 +69,7 @@ func _init() -> void:
 				routes_clear = false
 	_check("all NPC route samples are clear", routes_clear)
 	var loops_clear := true
-	for ld in TownData.TRAFFIC_LOOPS:
+	for ld in TownReal.TRAFFIC_LOOPS:
 		var pts: Array = (ld as Dictionary)["points"]
 		for i in range(pts.size()):
 			var p0: Vector3 = pts[i]
@@ -135,11 +142,18 @@ func _init() -> void:
 	veh._process(0.1)
 	_check("traffic resumes once the player is clear", not veh.yielding)
 	# 12. Roam zombies slide along walls instead of entering buildings.
-	var z := game.spawn_zombie_at(Vector3(-10.2, 0, -6))
-	game.player.global_position = Vector3(-30, 0.2, -6)
+	# Zombie just east of the Subway's inset west face, player far west.
+	var zb: Dictionary = TownReal.BUILDINGS[1]
+	var zbx := float(zb["x"])
+	var zbbw := float(zb["w"])
+	var zbbz := float(zb["z"])
+	var wall_x := zbx - zbbw / 2.0 + 1.5
+	var z := game.spawn_zombie_at(Vector3(wall_x + 1.0, 0, zbbz))
+	game.player.global_position = Vector3(zbx - 30.0, 0.2, zbbz)
 	z._process(0.5)
 	z._process(0.5)
-	_check("zombie pressed on a wall does not clip through", z.global_position.x >= -10.5)
+	z._process(0.5)
+	_check("zombie pressed on a wall does not clip through", z.global_position.x >= wall_x - 0.01)
 	# 13. Chatter audio exists and traffic honk exists (procedural).
 	_check("chatter stream builds", AudioGen.chatter() != null)
 	_check("horn stream builds", AudioGen.horn() != null)

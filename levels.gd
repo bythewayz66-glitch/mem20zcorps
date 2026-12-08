@@ -60,7 +60,7 @@ const LEVELS: Array = [
 		"desc": "The whole town is open. Roam, clear districts, find the tower.",
 		"layout": "town", "target_waves": 0,
 		"count_mul": 1.0, "hp_mul": 1.0, "speed_mul": 1.0,
-		"half": 48.0, "fence": false,
+		"half": 150.0, "fence": false,
 		"fog": Color(0.05, 0.06, 0.09), "fog_density": 0.014,
 		"sky_top": Color(0.01, 0.02, 0.06), "sky_horizon": Color(0.10, 0.10, 0.16),
 		"moon": Color(0.7, 0.8, 0.95), "ground": Color(0.09, 0.09, 0.10),

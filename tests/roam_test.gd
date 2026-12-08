@@ -69,7 +69,7 @@ func _init() -> void:
 	_check("Levels.count() == 6", Levels.count() == 6)
 	var town: Dictionary = Levels.get_level(5)
 	_check("town layout is 'town'", String(town["layout"]) == "town")
-	_check("town half is 48", float(town["half"]) == 48.0)
+	_check("town half is 150 (real La Jara, 10x area)", float(town["half"]) == 150.0)
 	_check("town has no fence", bool(town["fence"]) == false)
 	_check("town target_waves is 0 (no waves in roam)", int(town["target_waves"]) == 0)
 	# 2. The Kilnz tower GLB: 100 meshes, 1200 tris, no camera/light nodes.
@@ -110,7 +110,9 @@ func _init() -> void:
 	game._power_cds.clear()
 	game._update_hud_all()
 	_check("town boots into roam state", game.state == "roam")
-	_check("town arena_half is 48", game.arena_half == 48.0)
+	_check("town arena_half is 150", game.arena_half == 150.0)
+	_check("player spawns at 410 Main",
+		game.player.global_position.distance_to(TownReal.PLAYER_START + Vector3(0, 0.2, 0)) < 1.0)
 	_check("tower instance is in the town", game.find_child("Tower", true, false) != null)
 	_check("shack instance is in the town", game.find_child("TownShack", true, false) != null)
 	_check("track lot is in the town", game.find_child("TrackLot", true, false) != null)
@@ -130,7 +132,7 @@ func _init() -> void:
 	var sp := game._roam_spawn_point()
 	var dist := sp.distance_to(game.player.global_position)
 	_check("roam spawn ring is 12-25 m from the player", dist >= 12.0 and dist <= 25.0)
-	_check("roam spawn point is inside the town", absf(sp.x) <= 46.0 and absf(sp.z) <= 46.0)
+	_check("roam spawn point is inside the town", absf(sp.x) <= 148.0 and absf(sp.z) <= 148.0)
 	game._on_zombie_died(z)
 	_check("kill in town raises Noise by 6", game._noise == 6.0)
 	# 9. The superpowers system: fireball is power #1, locked until the
@@ -155,9 +157,11 @@ func _init() -> void:
 	# 12. New avatar options apply without error.
 	game.player.apply_avatar(4, 4)
 	_check("Saints Purple + Cowboy Hat apply", true)
-	# 13. Standing at the south gate arms the leave-town exit.
+	# 13. Standing at the south gate arms the leave-town exit. The player
+	# spawns at 410 Main now, so walk them to the south gate first.
+	game.player.global_position = Vector3(0, 0.2, game.arena_half - 6)
 	game._roam_tick(0.1)
-	_check("standing at spawn arms LEAVE TOWN", game._roam_exit_armed)
+	_check("standing at south gate arms LEAVE TOWN", game._roam_exit_armed)
 	# Leave the VM save file clean for the next run.
 	game.save_data["powers"] = []
 	GameSave.write_save(game.save_data)
