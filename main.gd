@@ -13,6 +13,7 @@ const COL_MUTED := Color("9db38a")
 const COL_GOLD := Color(1.0, 0.78, 0.15)
 
 var _continue_btn: Button
+var _roam_btn: Button
 var _footer: Label
 var _options: OptionsPanel
 
@@ -57,13 +58,13 @@ func _ready() -> void:
 	var map_btn := _button("WORLD MAP", 32)
 	map_btn.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://world_map.tscn"))
 	vb.add_child(map_btn)
-	var roam_btn := _button("FREE ROAM — LA JARA", 32)
-	roam_btn.pressed.connect(func() -> void:
+	_roam_btn = _button("FREE ROAM — LA JARA", 32)
+	_roam_btn.pressed.connect(func() -> void:
 		GameSave.launch_level = Levels.count() - 1
 		GameSave.launch_run = {}
 		get_tree().change_scene_to_file("res://game.tscn")
 	)
-	vb.add_child(roam_btn)
+	vb.add_child(_roam_btn)
 	var opt_btn := _button("OPTIONS", 32)
 	opt_btn.pressed.connect(func() -> void: _options.visible = true)
 	vb.add_child(opt_btn)
@@ -91,6 +92,10 @@ func _refresh() -> void:
 		_continue_btn.text = "CONTINUE — %s, WAVE %d" % [String(lvl["short"]), int((run as Dictionary).get("wave", 1))]
 	else:
 		_continue_btn.text = "CONTINUE — NO SAVE YET"
+	# Free roam unlocks only after the fifth level (The Road) is cleared.
+	var roam_open: bool = int(save["unlocked"]) >= Levels.count() - 1
+	_roam_btn.disabled = not roam_open
+	_roam_btn.text = "FREE ROAM — LA JARA" if roam_open else "FREE ROAM — LOCKED (CLEAR THE ROAD)"
 	_footer.text = "TOKENS: %d      LEVELS UNLOCKED: %d / %d" % [
 		int(save["tokens"]), int(save["unlocked"]) + 1, Levels.count()]
 

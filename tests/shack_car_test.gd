@@ -1,6 +1,6 @@
-# Shack + car test: proves the Kilnz shack and car GLBs are wired in with
-# invisible collision anchors, the roof pitch, windows/bongs/light intact,
-# and blue vs red paint plus the wrecked tilt.
+# Shack + car test: proves the Kilnz shack and the sedan GLBs are wired in
+# with invisible collision anchors, the roof pitch, windows/bongs/light
+# intact, and the sedan colour variants plus the wrecked tilt.
 # Run: godot --headless --path ~/workspace/zcorpse --script res://tests/shack_car_test.gd
 extends SceneTree
 
@@ -47,14 +47,14 @@ func _anchors(node: Node) -> int:
 					break
 	return n
 
-func _glb_roots(game: Node, meshes: int, tris: int) -> Array:
+func _glb_roots(game: Node, meshes: int, tris: int, prefix := "untitled") -> Array:
 	var out: Array = []
 	var stack: Array = [game]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		for c in n.get_children():
 			stack.append(c)
-		if n.name == "untitled" and _mesh_list(n).size() == meshes and _triangles(n) == tris:
+		if (n.name == prefix or String(n.name).begins_with(prefix)) and _mesh_list(n).size() == meshes and _triangles(n) == tris:
 			out.append(n)
 	return out
 
@@ -125,22 +125,22 @@ func _test_yard() -> void:
 		_check(windows == 2, "shack keeps its 2 warm windows (got %d)" % windows)
 		_check(bongs == 3, "shack keeps its 3 bongs (got %d)" % bongs)
 		_check(game._porch_lights.size() >= 1, "porch light still registered")
-	# --- Blue car ---
-	var cars := _glb_roots(game, 6, 408)
-	_check(cars.size() == 1, "yard has 1 Kilnz car (got %d)" % cars.size())
+	# --- Blue sedan (1 mesh, 39191 tris, scaled 0.3) ---
+	var cars := _glb_roots(game, 1, 39191, "sedan-")
+	_check(cars.size() == 1, "yard has 1 sedan (got %d)" % cars.size())
 	if cars.size() == 1:
 		var glb: Node = cars[0]
 		var car_root: Node = glb.get_parent()
 		_check(_anchors(car_root) == 2, "car has 2 invisible anchors (got %d)" % _anchors(car_root))
-		var body := _by_name(glb, "Body") as MeshInstance3D
-		var alb := _albedo(body) if body != null else Color(-1, -1, -1)
-		_check(_color_close(alb, Color(0.15, 0.30, 0.45)), "yard car is blue (got %s)" % str(alb))
+		_check(String(car_root.get_meta("sedan_variant")) == "blue", "yard sedan is blue (got %s)" % str(car_root.get_meta("sedan_variant")))
+		_check(_by_name(glb, "Sedan") != null, "sedan GLB carries the Sedan mesh")
+		_check((glb as Node3D).scale.is_equal_approx(Vector3(0.3, 0.3, 0.3)), "sedan is scaled 0.3 (got %s)" % str((glb as Node3D).scale))
 		var lights := 0
 		for mi in _mesh_list(car_root):
-			if is_equal_approx((mi as MeshInstance3D).position.z, 2.21):
+			if is_equal_approx((mi as MeshInstance3D).position.z, 2.36):
 				lights += 1
-		_check(lights == 2, "blue car keeps its 2 headlights (got %d)" % lights)
-		_check(is_equal_approx((car_root as Node3D).rotation.z, 0.0), "blue car is not tilted")
+		_check(lights == 2, "blue sedan keeps its 2 headlights (got %d)" % lights)
+		_check(is_equal_approx((car_root as Node3D).rotation.z, 0.0), "blue sedan is not tilted")
 	game.queue_free()
 	await process_frame
 
@@ -158,24 +158,22 @@ func _test_road() -> void:
 	root.add_child(game)
 	await process_frame
 	await process_frame
-	var cars := _glb_roots(game, 6, 408)
-	_check(cars.size() == 3, "road has 3 Kilnz wrecked cars (got %d)" % cars.size())
-	var red := 0
+	var cars := _glb_roots(game, 1, 39191, "sedan-")
+	_check(cars.size() == 3, "road has 3 wrecked sedans (got %d)" % cars.size())
+	var variants: Array = []
 	var tilted := 0
 	var lights := 0
 	for glb in cars:
 		var car_root: Node = (glb as Node).get_parent()
-		var body := _by_name(glb, "Body") as MeshInstance3D
-		if body != null and _color_close(_albedo(body), Color(0.45, 0.10, 0.10)):
-			red += 1
+		variants.append(String(car_root.get_meta("sedan_variant")))
 		if is_equal_approx((car_root as Node3D).rotation.z, 0.28):
 			tilted += 1
 		for mi in _mesh_list(car_root):
-			if is_equal_approx((mi as MeshInstance3D).position.z, 2.21):
+			if is_equal_approx((mi as MeshInstance3D).position.z, 2.36):
 				lights += 1
-	_check(red == 3, "all 3 road cars are red (got %d)" % red)
-	_check(tilted == 3, "all 3 wrecked cars tilted (got %d)" % tilted)
-	_check(lights == 0, "wrecked cars have no headlights (got %d)" % lights)
+	_check(variants.has("red") and variants.has("blue") and variants.has("purple"), "road wrecks are red, blue and purple (got %s)" % str(variants))
+	_check(tilted == 3, "all 3 wrecked sedans tilted (got %d)" % tilted)
+	_check(lights == 0, "wrecked sedans have no headlights (got %d)" % lights)
 	game.queue_free()
 	await process_frame
 

@@ -72,10 +72,11 @@ func _ready() -> void:
 	var tokens := _label("TOKENS: %d" % int(_save["tokens"]), 24, COL_GOLD)
 	tokens.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(tokens)
-	# Level nodes. The free-roam town (last node) is always open.
+	# Level nodes. The free-roam town (last node) unlocks only after the
+	# fifth level (The Road) is cleared — five levels first, then roam.
 	var unlocked: int = int(_save["unlocked"])
 	for i in range(Levels.count()):
-		_add_node(i, NODES[i], i <= unlocked or i == Levels.count() - 1)
+		_add_node(i, NODES[i], i <= unlocked)
 	# "You are here" marker at the highest unlocked level.
 	var here := _label("▼ YOU ARE HERE", 20, COL_GREEN)
 	here.position = NODES[unlocked] + Vector2(-70, -118)

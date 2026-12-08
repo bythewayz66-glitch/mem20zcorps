@@ -294,15 +294,15 @@ func _build_arena() -> void:
 	match layout:
 		"yard":
 			_build_shack(Vector3(0, 0, -arena_half + 6))
-			_build_car(Vector3(9, 0, 4), 0.5, false)
+			_build_car(Vector3(9, 0, 4), 0.5, false, "blue")
 			_build_tire_pile(Vector3(-11, 0, -6))
 			_build_tire_pile(Vector3(-13, 0, 8))
 			_build_streetlamp(Vector3(-6, 0, -arena_half + 11))
 			_build_streetlamp(Vector3(7, 0, -arena_half + 11))
 		"front":
 			_build_shack(Vector3(0, 0, -arena_half + 6))
-			_build_car(Vector3(-10, 0, 2), -0.4, false)
-			_build_car(Vector3(11, 0, -3), 0.9, false)
+			_build_car(Vector3(-10, 0, 2), -0.4, false, "purple")
+			_build_car(Vector3(11, 0, -3), 0.9, false, "red")
 			_build_streetlamp(Vector3(-8, 0, 2))
 			_build_streetlamp(Vector3(8, 0, 6))
 			_build_tire_pile(Vector3(13, 0, 10))
@@ -443,8 +443,8 @@ func _build_street() -> void:
 				_box(self, Vector3(0.15, 1.2, 1.4), Vector3(sx * (h + 0.1), wy, z + 2.5), win_mat, false)
 	# Street center line.
 	_box(self, Vector3(0.3, 0.02, h * 2), Vector3(0, 0.02, 0), _mat(Color(0.8, 0.7, 0.2)), false)
-	_build_car(Vector3(-4, 0, -8), 0.1, false)
-	_build_car(Vector3(5, 0, 10), 3.2, false)
+	_build_car(Vector3(-4, 0, -8), 0.1, false, "blue")
+	_build_car(Vector3(5, 0, 10), 3.2, false, "purple")
 	for z in [-14, 0, 14]:
 		_build_streetlamp(Vector3(-h + 2, 0, z))
 		_build_streetlamp(Vector3(h - 2, 0, z + 4))
@@ -452,9 +452,9 @@ func _build_street() -> void:
 
 func _build_road() -> void:
 	var h := arena_half
-	_build_car(Vector3(2, 0.4, -3), 0.7, true)
-	_build_car(Vector3(-8, 0, 8), 2.2, true)
-	_build_car(Vector3(10, 0, 12), 1.4, true)
+	_build_car(Vector3(2, 0.4, -3), 0.7, true, "red")
+	_build_car(Vector3(-8, 0, 8), 2.2, true, "blue")
+	_build_car(Vector3(10, 0, 12), 1.4, true, "purple")
 	# Telephone poles down one side.
 	for i in range(4):
 		var z := -h + 6 + i * 12.0
@@ -524,8 +524,8 @@ func _build_town() -> void:
 	_build_flicker_lamp(Vector3(-5, 0, -24))
 	_build_flicker_lamp(Vector3(5, 0, 24))
 	# A couple of parked cars for texture.
-	_build_car(Vector3(-4, 0, -8), 0.1, false)
-	_build_car(Vector3(5, 0, 10), 3.2, false)
+	_build_car(Vector3(-4, 0, -8), 0.1, false, "purple")
+	_build_car(Vector3(5, 0, 10), 3.2, false, "blue")
 
 
 func _build_town_block(pos: Vector3, w: float, d: float, hgt: float, win_mat: Material) -> void:
@@ -562,25 +562,37 @@ func _roam_spawn_point() -> Vector3:
 	return Vector3(fb.x, 0, fb.z)
 
 
-func _build_car(pos: Vector3, rot_y: float, wrecked: bool) -> void:
+func _build_car(pos: Vector3, rot_y: float, wrecked: bool, variant := "") -> void:
 	var car := Node3D.new()
 	car.position = pos
 	car.rotation.y = rot_y
 	if wrecked:
 		car.rotation.z = 0.28
 	add_child(car)
-	# Body and cabin stay as invisible collision; the Kilnz car GLB carries
-	# the visible body, cabin and wheels. Headlights stay in code.
-	var paint := _mat(Color(0.45, 0.10, 0.10) if wrecked else Color(0.15, 0.30, 0.45), 0.5, 0.4)
-	var cbody := _box(car, Vector3(1.9, 0.65, 4.4), Vector3(0, 0.55, 0), paint, true)
+	if variant == "":
+		variant = "red" if wrecked else "blue"
+	# Body and cabin stay as invisible collision; the sedan GLB carries the
+	# visible body, cabin and wheels. Headlights stay in code.
+	# The sedan is a real sedan model (~3.3x life size in its file), so it
+	# is scaled 0.3 to a ~4.8 m car; its front (+Z) sits at 2.38 m.
+	var paint: Color = Color(0.15, 0.30, 0.45)
+	match variant:
+		"red":
+			paint = Color(0.45, 0.10, 0.10)
+		"purple":
+			paint = Color(0.35, 0.15, 0.50)
+	var cbody := _box(car, Vector3(1.9, 0.65, 4.4), Vector3(0, 0.55, 0), _mat(paint, 0.5, 0.4), true)
 	cbody.mesh = null
 	var ccabin := _box(car, Vector3(1.7, 0.6, 2.2), Vector3(0, 1.15, -0.3), _mat(Color(0.08, 0.10, 0.14), 0.3, 0.5), true)
 	ccabin.mesh = null
-	_kilnz_instance("res://models/car-red.glb" if wrecked else "res://models/car-blue.glb", car, Vector3.ZERO)
+	var sedan := _kilnz_instance("res://models/sedan-%s.glb" % variant, car, Vector3.ZERO)
+	if sedan != null:
+		(sedan as Node3D).scale = Vector3(0.3, 0.3, 0.3)
+	car.set_meta("sedan_variant", variant)
 	if not wrecked:
 		var hl := _mat(Color(1.0, 0.9, 0.6), 0.3, 0.0, Color(1.0, 0.85, 0.5), 1.2)
-		_box(car, Vector3(0.3, 0.18, 0.1), Vector3(-0.6, 0.6, 2.21), hl, false)
-		_box(car, Vector3(0.3, 0.18, 0.1), Vector3(0.6, 0.6, 2.21), hl, false)
+		_box(car, Vector3(0.3, 0.18, 0.1), Vector3(-0.6, 0.6, 2.36), hl, false)
+		_box(car, Vector3(0.3, 0.18, 0.1), Vector3(0.6, 0.6, 2.36), hl, false)
 
 
 # Kilnz GLBs carry the engine's default scene camera + sun as extra nodes.
