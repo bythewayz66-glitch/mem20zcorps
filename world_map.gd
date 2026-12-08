@@ -74,8 +74,11 @@ func _ready() -> void:
 	header.add_child(tokens)
 	# Level nodes. The free-roam town (last node) unlocks only after the
 	# fifth level (The Road) is cleared — five levels first, then roam.
+	# Tower floors are NOT on this map: they are entered from the town
+	# streets, never from the world map (v1.13.0 — the level table now
+	# has 8 entries but only 6 nodes).
 	var unlocked: int = int(_save["unlocked"])
-	for i in range(Levels.count()):
+	for i in range(Levels.TOWN_INDEX + 1):
 		_add_node(i, NODES[i], i <= unlocked)
 	# "You are here" marker at the highest unlocked level.
 	var here := _label("▼ YOU ARE HERE", 20, COL_GREEN)
@@ -97,7 +100,7 @@ func _add_node(idx: int, pos: Vector2, is_unlocked: bool) -> void:
 	vb.custom_minimum_size = Vector2(180, 0)
 	vb.add_theme_constant_override("separation", 4)
 	add_child(vb)
-	var b := _button("FREE ROAM" if idx == Levels.count() - 1 else "LEVEL %d" % (idx + 1), 22)
+	var b := _button("FREE ROAM" if idx == Levels.TOWN_INDEX else "LEVEL %d" % (idx + 1), 22)
 	b.custom_minimum_size = Vector2(180, 56)
 	b.disabled = not is_unlocked
 	if is_unlocked:

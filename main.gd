@@ -101,7 +101,10 @@ func _refresh() -> void:
 	else:
 		_continue_btn.text = "CONTINUE — NO SAVE YET"
 	# Free roam unlocks only after the fifth level (The Road) is cleared.
-	var roam_open: bool = int(save["unlocked"]) >= Levels.count() - 1
+	# (TOWN_INDEX, not count-1: tower floors live in the level table too
+	# but are entered from the streets, and clearing The Road sets
+	# unlocked to TOWN_INDEX — v1.13.0.)
+	var roam_open: bool = int(save["unlocked"]) >= Levels.TOWN_INDEX
 	_roam_btn.disabled = not roam_open
 	_roam_btn.text = "FREE ROAM — LA JARA" if roam_open else "FREE ROAM — LOCKED (CLEAR THE ROAD)"
 	_footer.text = "TOKENS: %d      LEVELS UNLOCKED: %d / %d" % [

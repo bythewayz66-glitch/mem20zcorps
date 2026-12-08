@@ -806,6 +806,12 @@ MANIFEST = [
     {"out": "tree_simple_5", "src": "*simple_low_poly_trees_and_bushes*/scene.gltf", "keep": ["tree.020"], "scale": 1.0},
     {"out": "bush_simple_1", "src": "*simple_low_poly_trees_and_bushes*/scene.gltf", "keep": ["bush.001"], "scale": 1.0},
     {"out": "bush_simple_2", "src": "*simple_low_poly_trees_and_bushes*/scene.gltf", "keep": ["bush.004"], "scale": 1.0},
+    # --- tower floor 2 (v1.13.0) ---------------------------------------------------
+    {"out": "boardroom_table", "src": "*boardroom-table*/*.glb", "scale": 1.5},
+    {"out": "office_bookshelf", "src": "*office-furniture-set*/*.glb", "keep": ["Armario"], "scale": 1.0},
+    {"out": "office_desk", "src": "*office-furniture-set*/*.glb", "keep": ["Mesa"], "scale": 1.0},
+    {"out": "office_coatstand", "src": "*office-furniture-set*/*.glb", "keep": ["Perchero"], "scale": 1.0},
+    {"out": "office_chair", "src": "*office-furniture-set*/*.glb", "keep": ["Silla"], "scale": 1.0},
     # --- dachshunds ------------------------------------------------------------------
     {"out": "dog_tente007", "src": "*-28-dachshund/scene.gltf", "scale": 6.0},
     {"out": "dog_rajasree", "src": "*-29-low_poly_dachshund/scene.gltf", "scale": 0.25, "rot": [0, -90, 0]},

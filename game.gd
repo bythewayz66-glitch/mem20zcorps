@@ -71,6 +71,7 @@ var _cutscene_t := 0.0
 var _tower_solids: Array = []
 var _tower_cleared := false
 var _tower_def: Dictionary = {}
+var _tower_floor := 1
 var _prompt_action := ""
 var _interact_pressed := false
 
@@ -148,6 +149,11 @@ func _ready() -> void:
 	level_index = clampi(GameSave.launch_level, 0, Levels.count() - 1)
 	level = Levels.get_level(level_index)
 	arena_half = float(level["half"])
+	# Tower floor must be known BEFORE _build_arena: the builder picks
+	# the floor-1 or floor-2 layout from it (v1.13.0).
+	if String(level["layout"]) == "tower":
+		_tower_floor = 1 if level_index == Levels.TOWER_F1_INDEX else 2
+		_tower_def = TowerData.floor_def(_tower_floor)
 	_build_environment()
 	_build_arena()
 	_build_player()
@@ -163,17 +169,16 @@ func _ready() -> void:
 		wave = 1
 		_show_banner("FREE ROAM — LA JARA")
 	elif String(level["layout"]) == "tower":
-		# Tower side quest (v1.11.0): a clear-out floor, not a wave level.
-		# All 45 zombies are on the floor from the start — some chase,
-		# some hide till the player is close. Clear them all, then the
-		# stairwell opens and the player leaves back to the streets.
+		# Tower side quest (v1.11.0, v1.13.0): a clear-out floor, not a
+		# wave level. All zombies are on the floor from the start — some
+		# chase, some hide till the player is close. Clear them all, then
+		# the stairwell opens and the player leaves back to the streets.
 		state = "tower"
 		score = 0
 		kills = 0
 		wave = 1
-		_tower_def = TowerData.floor_def(1)
 		_spawn_tower_floor()
-		_show_banner("OPENCODE INC — FLOOR 1")
+		_show_banner("OPENCODE INC — FLOOR %d" % _tower_floor)
 	else:
 		_apply_home_upgrades()
 		# Resume a saved run, or start fresh.
@@ -536,6 +541,13 @@ func _build_interior() -> void:
 
 
 func _build_tower_floor() -> void:
+	if _tower_floor == 2:
+		_build_tower_floor2()
+		return
+	_build_tower_floor1()
+
+
+func _build_tower_floor1() -> void:
 	# Opencode Inc, Floor 1 (v1.11.0): a 26x26 m office floor. The player
 	# comes in the south door (sealed behind them — no way back but the
 	# stairwell) and leaves through the north stairwell once the floor
@@ -604,17 +616,135 @@ func _build_tower_floor() -> void:
 		_porch_lights.append(_light(self, lp, Color(1.0, 0.95, 0.8), 1.6, 14.0))
 
 
-# Tower floor 1 spawn (v1.11.0): all zombies on the floor at once, in
-# open floor space — never inside a desk, never on top of the player.
+# Tower floor 2 (v1.13.0): a 30x30 m exec floor. The boardroom table
+# (polyfork GLB, scaled up) is the centerpiece; desks and leather chairs
+# line the sides, a bookshelf wall unit runs along the west wall, and the
+# Floor 3 stairwell door on the east wall stays locked until Floor 3
+# ships. Same entry/exit pattern as floor 1: south door in, north
+# stairwell out once the floor is clear.
+func _build_tower_floor2() -> void:
+	var h := arena_half
+	var wall_mat := _mat(Color(0.14, 0.16, 0.20))
+	var floor_mat := _mat(Color(0.12, 0.12, 0.16))
+	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), floor_mat, false)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, -h), wall_mat, true)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, h), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(-h, 2.0, 0), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(h, 2.0, 0), wall_mat, true)
+	# Entry door (south, sealed) and stairwell door (north, the way out).
+	var door_mat := _mat(Color(0.09, 0.31, 0.23))
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, h - 0.25), door_mat, false)
+	var stair_mat := _mat(Color(0.55, 0.55, 0.58), 0.4, 0.7)
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, -h + 0.25), stair_mat, false)
+	var stair_sign := Label3D.new()
+	stair_sign.text = "STAIRWELL"
+	stair_sign.font_size = 96
+	stair_sign.pixel_size = 0.008
+	stair_sign.position = Vector3(0, 3.4, -h + 0.35)
+	stair_sign.modulate = Color(1.0, 0.8, 0.3)
+	add_child(stair_sign)
+	var floor_sign := Label3D.new()
+	floor_sign.text = "OPENCODE INC — FLOOR 2"
+	floor_sign.font_size = 96
+	floor_sign.pixel_size = 0.008
+	floor_sign.position = Vector3(0, 3.4, h - 0.35)
+	floor_sign.rotation.y = PI
+	floor_sign.modulate = Color(0.6, 0.95, 0.85)
+	add_child(floor_sign)
+	# Floor 3 stairwell door (east wall): locked until floor 3 ships.
+	_box(self, Vector3(0.25, 3.0, 2.4), Vector3(h - 0.25, 1.5, 0), stair_mat, false)
+	var f3_sign := Label3D.new()
+	f3_sign.text = "FLOOR 3 — LOCKED"
+	f3_sign.font_size = 96
+	f3_sign.pixel_size = 0.008
+	f3_sign.position = Vector3(h - 0.35, 3.4, 0)
+	f3_sign.rotation.y = -PI / 2.0
+	f3_sign.modulate = Color(1.0, 0.5, 0.3)
+	add_child(f3_sign)
+	# Boardroom table centerpiece (GLB) + chairs around it.
+	var table := _kilnz_instance("res://models/swap/boardroom_table.glb", self, Vector3(0, 0, -2))
+	if table != null:
+		table.name = "BoardroomTable"
+	_tower_solids.append({"x": 0.0, "z": -2.0, "w": 3.6, "d": 1.8})
+	for cx in [-2.5, 2.5]:
+		for cz in [-3.4, -0.6]:
+			var chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(cx, 0, cz))
+			if chair != null:
+				chair.rotation.y = PI if cz < -2.0 else 0.0
+			_tower_solids.append({"x": cx, "z": cz, "w": 0.9, "d": 0.9})
+	# Desks + chairs along both sides (GLBs).
+	for dx in [-9.0, 9.0]:
+		for dz in [-8.0, -2.0, 4.0]:
+			var desk := _kilnz_instance("res://models/swap/office_desk.glb", self, Vector3(dx, 0, dz))
+			if desk != null:
+				desk.name = "ExecDesk"
+			_tower_solids.append({"x": dx, "z": dz, "w": 1.31, "d": 1.31})
+			var dchair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(dx + (1.7 if dx < 0 else -1.7), 0, dz))
+			if dchair != null:
+				dchair.rotation.y = PI / 2.0 if dx < 0 else -PI / 2.0
+			_tower_solids.append({"x": dx + (1.7 if dx < 0 else -1.7), "z": dz, "w": 0.9, "d": 0.9})
+	# Bookshelf wall unit (GLB) along the west wall, long axis north-south.
+	var shelf := _kilnz_instance("res://models/swap/office_bookshelf.glb", self, Vector3(-13.2, 0, 6))
+	if shelf != null:
+		shelf.rotation.y = PI / 2.0
+		shelf.name = "BookshelfWall"
+	_tower_solids.append({"x": -13.2, "z": 6.0, "w": 1.46, "d": 4.88})
+	# Side-office partitions, pillars, coat stands, reception desk.
+	var part_mat := _mat(Color(0.35, 0.38, 0.42))
+	for px in [-5.0, 5.0]:
+		for pz in [-9.0, 3.0]:
+			_box(self, Vector3(0.15, 1.5, 3.0), Vector3(px, 0.75, pz), part_mat, true)
+			_tower_solids.append({"x": px, "z": pz, "w": 0.15, "d": 3.0})
+	var pillar_mat := _mat(Color(0.22, 0.24, 0.28))
+	for px in [-12.0, 12.0]:
+		for pz in [-12.0, 12.0]:
+			_box(self, Vector3(0.6, 4.0, 0.6), Vector3(px, 2.0, pz), pillar_mat, true)
+			_tower_solids.append({"x": px, "z": pz, "w": 0.6, "d": 0.6})
+	for sx in [-12.0, 12.0]:
+		var stand := _kilnz_instance("res://models/swap/office_coatstand.glb", self, Vector3(sx, 0, 0))
+		if stand != null:
+			stand.name = "CoatStand"
+		_tower_solids.append({"x": sx, "z": 0.0, "w": 0.44, "d": 0.44})
+	_box(self, Vector3(3.0, 1.0, 0.8), Vector3(0, 0.5, 8.0), _mat(Color(0.25, 0.28, 0.32)), true)
+	_tower_solids.append({"x": 0.0, "z": 8.0, "w": 3.0, "d": 0.8})
+	# Plants in the corners (decor, no collision).
+	var plant_mat := _mat(Color(0.12, 0.35, 0.14))
+	for px in [-13.5, 13.5]:
+		_cyl(self, 0.35, 0.3, 0.5, Vector3(px, 0.25, -13.5), _mat(Color(0.30, 0.22, 0.14)), false)
+		_cyl(self, 0.25, 0.45, 1.1, Vector3(px, 1.0, -13.5), plant_mat, false)
+	# Cool ceiling lights.
+	for lp in [Vector3(-7, 3.2, -6), Vector3(7, 3.2, -6), Vector3(-7, 3.2, 6), Vector3(7, 3.2, 6)]:
+		_porch_lights.append(_light(self, lp, Color(0.9, 0.95, 1.0), 1.6, 14.0))
+
+
+# Tower floor spawn (v1.11.0, v1.13.0): all zombies on the floor at once,
+# in open floor space — never inside a desk, never on top of the player.
 # The first `hiders` zombies are dormant: they stand still until the
-# player gets within HIDER_RANGE.
+# player gets within HIDER_RANGE. On floor 2 the hiders crouch by the
+# furniture (desks, boardroom table, side offices); on floor 1 they
+# stand anywhere open. Execs (floor 2) get the exec tuning: ~1.5x
+# employee HP, slower, hit harder, worth more.
 func _spawn_tower_floor() -> void:
 	var count := int(_tower_def.get("count", 45))
 	var hiders := int(_tower_def.get("hiders", 15))
+	var is_exec := String(_tower_def.get("kind", "employee")) == "exec"
 	var placed: Array = []
 	for i in range(count):
-		var pos := _tower_spawn_point(placed)
+		var pos: Vector3
+		if i < hiders and _tower_floor == 2:
+			pos = _tower_hider_point(placed)
+		else:
+			pos = _tower_spawn_point(placed)
 		var z := spawn_zombie_at(pos)
+		if is_exec:
+			z.max_hp = z.hp * TowerData.EXEC_HP_MUL
+			z.hp = z.max_hp
+			z.speed *= TowerData.EXEC_SPEED_MUL
+			z.damage *= TowerData.EXEC_DMG_MUL
+			z.score_value = TowerData.EXEC_SCORE
+			z.token_min = 2
+			z.token_max = 3
+			z.make_exec()
 		if i < hiders:
 			z.dormant = true
 			z.dormant_range = TowerData.HIDER_RANGE
@@ -624,9 +754,38 @@ func _spawn_tower_floor() -> void:
 		placed.append(pos)
 
 
+# Hider spot (floor 2): just outside a furniture footprint — behind a
+# desk, beside the boardroom table, in a side office. Falls back to an
+# open-floor point if no furniture spot is free after 40 tries.
+func _tower_hider_point(placed: Array) -> Vector3:
+	for attempt in range(40):
+		if _tower_solids.is_empty():
+			break
+		var s: Dictionary = _tower_solids[_rng.randi_range(0, _tower_solids.size() - 1)]
+		var dir := [_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)]
+		var p := Vector3(
+			float(s["x"]) + dir[0] * (float(s["w"]) / 2.0 + 1.0),
+			0,
+			float(s["z"]) + dir[1] * (float(s["d"]) / 2.0 + 1.0))
+		if tower_blocked(p):
+			continue
+		if player != null and p.distance_to(player.global_position) < 4.0:
+			continue
+		var ok := true
+		for q in placed:
+			if p.distance_to(q as Vector3) < 1.2:
+				ok = false
+				break
+		if not ok:
+			continue
+		return p
+	return _tower_spawn_point(placed)
+
+
 func _tower_spawn_point(placed: Array) -> Vector3:
+	var lim := arena_half - 1.5
 	for attempt in range(60):
-		var p := Vector3(_rng.randf_range(-11.5, 11.5), 0, _rng.randf_range(-11.5, 11.5))
+		var p := Vector3(_rng.randf_range(-lim, lim), 0, _rng.randf_range(-lim, lim))
 		if tower_blocked(p):
 			continue
 		if player != null and p.distance_to(player.global_position) < 4.0:
@@ -1639,10 +1798,11 @@ func _roam_tick(delta: float) -> void:
 		_street_label.text = sn.to_upper() if sn != "" else "LA JARA"
 	if _map_view != null and _map_overlay.visible:
 		_map_view.queue_redraw()
-	# Tower door: walk up to Opencode Inc to enter floor 1.
+	# Tower door: walk up to Opencode Inc to enter the next floor.
 	var door := TOWN_TOWER_POS + Vector3(0, 0, 5.6)
+	var next_floor := TowerData.next_enterable_floor(int(save_data.get("tower_floor", 0)))
 	if player != null and player.global_position.distance_to(door) < TowerData.DOOR_RANGE:
-		_show_prompt("ENTER OPENCODE INC — FLOOR 1  [E]", "enter_tower")
+		_show_prompt("ENTER OPENCODE INC — FLOOR %d  [E]" % next_floor, "enter_tower")
 	elif _prompt_action == "enter_tower":
 		_hide_prompt()
 
@@ -1653,6 +1813,13 @@ func _tower_tick(delta: float) -> void:
 	# Floor clear fires once, the moment the last zombie dies.
 	if not _tower_cleared and zombies.is_empty():
 		_tower_floor_cleared()
+	# Floor 3 stairwell (v1.13.0): the door to the next floor is locked
+	# until floor 3 ships — it tells the player so, and does nothing.
+	if _tower_floor == 2 and player != null:
+		var f3 := Vector3(arena_half - 1.5, 0, 0)
+		if player.global_position.distance_to(f3) < TowerData.DOOR_RANGE:
+			_show_prompt("FLOOR 3 — LOCKED UNTIL FLOOR 3 SHIPS", "")
+			return
 	# Stairwell prompt: leave once the floor is clear, otherwise the
 	# door tells the player what is left to do.
 	var stair := Vector3(0, 0, -arena_half + 1.5)
@@ -1660,21 +1827,21 @@ func _tower_tick(delta: float) -> void:
 		if _tower_cleared:
 			_show_prompt("LEAVE THE TOWER  [E]", "exit_tower")
 		else:
-			_show_prompt("STAIRWELL — CLEAR FLOOR 1 FIRST", "")
+			_show_prompt("STAIRWELL — CLEAR FLOOR %d FIRST" % _tower_floor, "")
 	elif _prompt_action == "exit_tower" or (_prompt_action == "" and _prompt_label != null and _prompt_label.visible):
 		_hide_prompt()
 
 
 func _tower_floor_cleared() -> void:
 	_tower_cleared = true
-	var first := int(save_data.get("tower_floor", 0)) < 1
+	var first := int(save_data.get("tower_floor", 0)) < _tower_floor
 	if first:
-		save_data["tower_floor"] = 1
+		save_data["tower_floor"] = _tower_floor
 		save_data["tokens"] = int(save_data["tokens"]) + TowerData.CLEAR_BONUS
 		GameSave.write_save(save_data)
-		_show_banner("FLOOR 1 CLEAR!  +%d TOKENS" % TowerData.CLEAR_BONUS)
+		_show_banner("FLOOR %d CLEAR!  +%d TOKENS" % [_tower_floor, TowerData.CLEAR_BONUS])
 	else:
-		_show_banner("FLOOR 1 CLEAR!")
+		_show_banner("FLOOR %d CLEAR!" % _tower_floor)
 	AudioGen.play_pickup(self)
 	_update_hud_all()
 
@@ -1686,7 +1853,8 @@ func _tower_floor_cleared() -> void:
 func _enter_tower() -> void:
 	if state != "roam":
 		return
-	GameSave.launch_level = Levels.TOWER_F1_INDEX
+	var floor := TowerData.next_enterable_floor(int(save_data.get("tower_floor", 0)))
+	GameSave.launch_level = Levels.TOWER_F1_INDEX if floor == 1 else Levels.TOWER_F2_INDEX
 	GameSave.launch_run = {}
 	_fade_out_and_change_scene()
 
@@ -2547,7 +2715,7 @@ func _update_hud_all() -> void:
 	if String(level["layout"]) == "town":
 		_wave_label.text = "FREE ROAM — LA JARA"
 	elif String(level["layout"]) == "tower":
-		_wave_label.text = "OPENCODE INC — FLOOR 1"
+		_wave_label.text = "OPENCODE INC — FLOOR %d" % _tower_floor
 	else:
 		_wave_label.text = "WAVE %d / %d" % [wave, int(level["target_waves"])]
 	_left_label.text = "ZOMBIES: %d" % (spawn_queue + zombies.size())

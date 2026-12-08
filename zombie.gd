@@ -160,6 +160,18 @@ func setup(p_hp: float, p_speed: float, p_damage: float, p_score: int, p_tokens:
 	token_max = p_tokens + 1
 
 
+# Execs (tower floor 2, v1.13.0): dark suits, ties, slightly bigger.
+# Call after _ready (after add_child) — it recolors the built model.
+func make_exec() -> void:
+	_torso_mat.albedo_color = Color(0.12, 0.12, 0.16)
+	scale = Vector3(1.08, 1.08, 1.08)
+	var tie_mat := StandardMaterial3D.new()
+	tie_mat.albedo_color = Color(0.45, 0.05, 0.08)
+	tie_mat.roughness = 0.9
+	var tie := _box(Vector3(0.1, 0.42, 0.04), Vector3(0, 1.18, 0.19), tie_mat)
+	tie.name = "ExecTie"
+
+
 func is_alive() -> bool:
 	return alive and state != "dying"
 
