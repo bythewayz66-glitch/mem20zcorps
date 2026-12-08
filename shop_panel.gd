@@ -39,6 +39,16 @@ const SHOP: Array = [
 	{"cat": "weapons", "id": "rifle_rate", "name": "Rifle Fire Rate", "desc": "+8% rifle fire rate per level", "max": 5, "base": 80, "mult": 1.7},
 	{"cat": "weapons", "id": "rifle_mag", "name": "Rifle Magazine", "desc": "+1 rifle magazine per level", "max": 5, "base": 60, "mult": 1.5},
 	{"cat": "weapons", "id": "rifle_reload", "name": "Rifle Reload", "desc": "12% faster rifle reload per level", "max": 5, "base": 60, "mult": 1.5},
+	{"cat": "weapons", "id": "sniper_unlock", "name": "Unlock M170 Sniper Rifle", "desc": "Unlock the M170 sniper — massive damage, longest range, slowest fire (press 5 or the WPN button)", "max": 1, "base": 450, "mult": 1.0},
+	{"cat": "weapons", "id": "sniper_damage", "name": "Sniper Damage", "desc": "+15% sniper damage per level", "max": 5, "base": 90, "mult": 1.7},
+	{"cat": "weapons", "id": "sniper_rate", "name": "Sniper Fire Rate", "desc": "+8% sniper fire rate per level", "max": 5, "base": 90, "mult": 1.7},
+	{"cat": "weapons", "id": "sniper_mag", "name": "Sniper Magazine", "desc": "+1 sniper magazine per level", "max": 5, "base": 60, "mult": 1.5},
+	{"cat": "weapons", "id": "sniper_reload", "name": "Sniper Reload", "desc": "12% faster sniper reload per level", "max": 5, "base": 60, "mult": 1.5},
+	{"cat": "weapons", "id": "ak_unlock", "name": "Unlock AK-47", "desc": "Unlock the AK-47 — full-auto, big magazine, mid damage (press 6 or the WPN button)", "max": 1, "base": 400, "mult": 1.0},
+	{"cat": "weapons", "id": "ak_damage", "name": "AK-47 Damage", "desc": "+12% AK-47 damage per level", "max": 5, "base": 80, "mult": 1.7},
+	{"cat": "weapons", "id": "ak_rate", "name": "AK-47 Fire Rate", "desc": "+8% AK-47 fire rate per level", "max": 5, "base": 80, "mult": 1.7},
+	{"cat": "weapons", "id": "ak_mag", "name": "AK-47 Magazine", "desc": "+6 AK-47 magazine per level", "max": 5, "base": 60, "mult": 1.5},
+	{"cat": "weapons", "id": "ak_reload", "name": "AK-47 Reload", "desc": "12% faster AK-47 reload per level", "max": 5, "base": 60, "mult": 1.5},
 	{"cat": "defense", "id": "turret", "name": "Auto-Turret", "desc": "A turret by the shack that shoots zombies on its own — more damage + faster fire per level, a second turret at Lv 3", "max": 3, "base": 120, "mult": 1.8},
 	{"cat": "defense", "id": "electric", "name": "Electric Fence", "desc": "Zombies chewing the fence take 8 damage/s per level — the wire crackles blue", "max": 3, "base": 90, "mult": 1.7},
 	{"cat": "defense", "id": "mines", "name": "Land Mines", "desc": "+3 mines per level, refilled every wave — a zombie that steps on one blows up and hurts everything nearby", "max": 3, "base": 80, "mult": 1.7},
@@ -51,6 +61,7 @@ const SHOP: Array = [
 
 const OUTFIT_COSTS: Array = [0, 60, 60, 120, 150, 150]
 const HAT_COSTS: Array = [0, 40, 40, 80, 100]
+const ARM_COSTS: Array = [0, 100]
 
 var game: Node = null
 var _tab := "stats"
@@ -232,6 +243,18 @@ func _build_avatar_rows() -> void:
 		buy2.disabled = equipped_h or (not owned_h and game.save_data["tokens"] < HAT_COSTS[i])
 		buy2.pressed.connect(_buy_avatar.bind("hat", i))
 		_list.add_child(row2)
+	_list.add_child(_label("ARMS — real first-person arms holding the gun (Rafferty set is animated)", 20, COL_GREEN))
+	for i in Player.ARMS.size():
+		var a: Dictionary = Player.ARMS[i]
+		var owned_a: bool = int(i) in (av["arms_owned"] as Array)
+		var equipped_a := int(av["arms"]) == i
+		var cost_text_a := "EQUIPPED" if equipped_a else ("OWNED" if owned_a else "%d TOKENS" % ARM_COSTS[i])
+		var row3 := _row(String(a["name"]), "First-person arms, visible holding the gun", "", cost_text_a)
+		var buy3 := row3.get_meta("buy") as Button
+		buy3.text = "EQUIP" if owned_a else "BUY"
+		buy3.disabled = equipped_a or (not owned_a and game.save_data["tokens"] < ARM_COSTS[i])
+		buy3.pressed.connect(_buy_avatar.bind("arms", i))
+		_list.add_child(row3)
 
 
 func _buy_avatar(kind: String, idx: int) -> void:

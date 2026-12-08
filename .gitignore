@@ -7,5 +7,11 @@
 # Exported APKs
 *.apk
 
+# Sketchfab source extracts for the v1.8.0 guns/arms (FBX + full-res
+# textures, 187MB). Excluded from the APK by export_presets.cfg too.
+# The shipped GLBs live in models/ and ARE committed; see
+# models/new-guns/README.md. Original zips in browser_downloads.
+/models/new-guns/
+
 # Test run logs
 tests/*.log

@@ -25,6 +25,22 @@ const OUTFITS: Array = [
 const SKIN := Color(0.85, 0.65, 0.50)
 const HATS: Array = ["None", "Cap", "Beanie", "Helmet", "Cowboy Hat"]
 
+## First-person arms (Sketchfab, CC-BY). 0 = Rafferty animated arms
+## (deploy / idle / walk / grab, one "Take 001" take, see ARMS_SECTIONS),
+## 1 = DJMaesen static rigged arms.
+const ARMS: Array = [
+	{"name": "Rafferty Arms", "path": "res://models/arms-rafferty.glb"},
+	{"name": "DJMaesen Arms", "path": "res://models/arms-djmaesen.glb"},
+]
+## Sections of the Rafferty "Take 001" take, measured from the animation
+## itself (hand-motion analysis, Dec 8 2026): deploy raises the arms
+## 0-5s, idle holds near-still 5-11s, walk bobs anti-phase 23.5-25.5s,
+## grab reaches forward 26-28.33s. The 11-23s stretch is a static
+## hold between poses and is not used as a clip.
+const ARMS_SECTIONS: Dictionary = {
+	"deploy": [0.0, 5.0], "idle": [5.0, 11.0], "walk": [23.5, 25.5], "grab": [26.0, 28.33],
+}
+
 var game: Node = null
 var yaw := 0.0
 var pitch := 0.0
@@ -42,6 +58,7 @@ var dead := false
 var weapons: Array = []
 var weapon_index := 0
 var reloading := false
+var arm_set := 0  # 0 = Rafferty animated arms, 1 = DJMaesen arms
 
 var _fire_cd := 0.0
 var _reload_t := 0.0
@@ -55,8 +72,10 @@ var _vm_gun: MeshInstance3D
 var _vm_gun_glb: Node3D
 var _tp_gun: Node3D
 var _tp_gun_glb: Node3D
-var _vm_arm_l: MeshInstance3D
-var _vm_arm_r: MeshInstance3D
+var _vm_arms: Node3D
+var _vm_arms_glb: Node3D
+var _arms_player: AnimationPlayer
+var _arms_section := "idle"
 var _muzzle_light: OmniLight3D
 var _muzzle_quad: MeshInstance3D
 var _body: Node3D
@@ -70,7 +89,6 @@ var _arm_r: MeshInstance3D
 var _shirt_mat: StandardMaterial3D
 var _pants_mat: StandardMaterial3D
 var _skin_mat: StandardMaterial3D
-var _vm_arm_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -115,13 +133,11 @@ func _build_viewmodel() -> void:
 	_vm_gun = MeshInstance3D.new()
 	_vm_gun.position = Vector3(0, 0, -0.1)
 	_viewmodel.add_child(_vm_gun)
-	_vm_arm_mat = StandardMaterial3D.new()
-	_vm_arm_mat.albedo_color = (OUTFITS[0]["shirt"] as Color)
-	_vm_arm_mat.roughness = 0.9
-	_vm_arm_l = _box(_viewmodel, Vector3(0.11, 0.11, 0.42), Vector3(-0.13, -0.10, 0.08), _vm_arm_mat)
-	_vm_arm_r = _box(_viewmodel, Vector3(0.11, 0.11, 0.42), Vector3(0.13, -0.12, 0.05), _vm_arm_mat)
-	_vm_arm_l.rotation.x = 0.35
-	_vm_arm_r.rotation.x = 0.3
+	# Real first-person arms: a Sketchfab GLB on an anchor, swapped by
+	# apply_arms(). The old box arms are gone — Jesse wanted real arms.
+	_vm_arms = Node3D.new()
+	_viewmodel.add_child(_vm_arms)
+	apply_arms(arm_set)
 	# Muzzle flash quad.
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = Color(1.0, 0.8, 0.3, 0.9)
@@ -202,7 +218,6 @@ func apply_avatar(outfit_idx: int, hat_idx: int) -> void:
 	var o: Dictionary = OUTFITS[clampi(outfit_idx, 0, OUTFITS.size() - 1)]
 	_shirt_mat.albedo_color = o["shirt"]
 	_pants_mat.albedo_color = o["pants"]
-	_vm_arm_mat.albedo_color = o["shirt"]
 	for c in _hat_node.get_children():
 		c.queue_free()
 	match hat_idx:
@@ -281,6 +296,20 @@ func rebuild_weapons() -> void:
 		var rl := 2.0 * pow(0.88, u.call("rifle_reload"))
 		weapons.append({"name": "Rifle", "damage": rd, "rate": rr, "mag_size": rm,
 			"reload": rl, "pellets": 1, "spread": 0.002, "range": 90.0, "mag": rm})
+	if u.call("sniper_unlock") > 0:
+		var nd: float = 250.0 * (1.0 + 0.15 * u.call("sniper_damage"))
+		var nr := 1.6 * pow(0.92, u.call("sniper_rate"))
+		var nm: int = 5 + 1 * u.call("sniper_mag")
+		var nl := 2.6 * pow(0.88, u.call("sniper_reload"))
+		weapons.append({"name": "Sniper", "damage": nd, "rate": nr, "mag_size": nm,
+			"reload": nl, "pellets": 1, "spread": 0.001, "range": 120.0, "mag": nm})
+	if u.call("ak_unlock") > 0:
+		var ad: float = 28.0 * (1.0 + 0.12 * u.call("ak_damage"))
+		var ar := 0.11 * pow(0.92, u.call("ak_rate"))
+		var am: int = 30 + 6 * u.call("ak_mag")
+		var al := 1.8 * pow(0.88, u.call("ak_reload"))
+		weapons.append({"name": "AK-47", "damage": ad, "rate": ar, "mag_size": am,
+			"reload": al, "pellets": 1, "spread": 0.025, "range": 60.0, "mag": am})
 	weapon_index = clampi(weapon_index, 0, weapons.size() - 1)
 	_update_viewmodel_gun()
 	_emit_ammo()
@@ -308,18 +337,83 @@ func _update_viewmodel_gun() -> void:
 			path = "res://models/gun-smg.glb"
 			muzzle_z = -0.36
 		"Rifle":
-			path = "res://models/gun-rifle.glb"
+			path = "res://models/gun-winchester.glb"
+			muzzle_z = -0.525
+		"Sniper":
+			path = "res://models/gun-sniper.glb"
 			muzzle_z = -0.625
+		"AK-47":
+			path = "res://models/gun-ak47.glb"
+			muzzle_z = -0.493
 	_vm_gun_glb = _kilnz_gun(path, _vm_gun)
 	if _muzzle_quad != null:
 		_muzzle_quad.position.z = muzzle_z - 0.05
-	# Third-person gun: same Kilnz model, turned around so the muzzle
+	# Third-person gun: same model, turned around so the muzzle
 	# points the way the body faces (+z), slightly scaled down.
 	if _tp_gun != null:
 		_tp_gun_glb = _kilnz_gun(path, _tp_gun)
 		if _tp_gun_glb != null:
 			_tp_gun_glb.rotation.y = PI
 			_tp_gun_glb.scale = Vector3(0.85, 0.85, 0.85)
+
+
+## Swap the first-person arms GLB. Both arm sets face +Z in model space,
+## so the anchor turns them to face -Z (the gun's direction) and scales
+## them 0.75 so the forearms frame the gun instead of swallowing the
+## screen. Offsets come from measured hand positions at the ready pose:
+## Rafferty idle hands sit at (+/-0.30, 1.51, 0.39), DJMaesen wrists at
+## (+/-0.20, -0.04, 0.24) — different roots, so each set gets its own.
+func apply_arms(idx: int) -> void:
+	arm_set = clampi(idx, 0, ARMS.size() - 1)
+	if _vm_arms == null:
+		return
+	if _vm_arms_glb != null:
+		_vm_arms_glb.queue_free()
+		_vm_arms_glb = null
+	_arms_player = null
+	var path := String((ARMS[arm_set] as Dictionary)["path"])
+	var glb := load(path) as PackedScene
+	if glb == null:
+		push_error("Arms GLB missing: " + path)
+		return
+	_vm_arms_glb = glb.instantiate() as Node3D
+	for c in _vm_arms_glb.get_children():
+		if c is Camera3D or c is DirectionalLight3D or c is OmniLight3D:
+			c.queue_free()
+	_vm_arms.add_child(_vm_arms_glb)
+	_vm_arms_glb.rotation.y = PI
+	_vm_arms_glb.scale = Vector3(0.75, 0.75, 0.75)
+	if arm_set == 0:
+		_vm_arms_glb.position = Vector3(0, -1.25, -0.11)
+	else:
+		_vm_arms_glb.position = Vector3(0, -0.09, -0.22)
+	_arms_player = _vm_arms_glb.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_play_arms_section("deploy")
+
+
+## Play one section of the Rafferty "Take 001" take (ARMS_SECTIONS).
+## Static arm sets have no AnimationPlayer, so this is a no-op for them.
+func _play_arms_section(section: String) -> void:
+	if _arms_player == null:
+		return
+	_arms_section = section
+	var bounds: Array = ARMS_SECTIONS.get(section, ARMS_SECTIONS["idle"])
+	_arms_player.play("Take 001")
+	_arms_player.seek(float(bounds[0]), true)
+
+
+## Keep the arms animation inside its section: idle/walk loop, one-shots
+## (deploy/grab) fall through to idle.
+func _advance_arms() -> void:
+	if _arms_player == null or not _arms_player.is_playing():
+		return
+	var bounds: Array = ARMS_SECTIONS.get(_arms_section, ARMS_SECTIONS["idle"])
+	if _arms_player.current_animation_position >= float(bounds[1]):
+		match _arms_section:
+			"idle", "walk":
+				_arms_player.seek(float(bounds[0]), true)
+			_:
+				_play_arms_section("idle")
 
 
 func current_weapon() -> Dictionary:
@@ -432,9 +526,13 @@ func _physics_process(delta: float) -> void:
 		_leg_r.rotation.x = -swing
 		_arm_l.rotation.x = -1.15 + swing * 0.25
 		_arm_r.rotation.x = -1.15 - swing * 0.25
+		if _arms_section != "walk" and _arms_section != "deploy" and _arms_section != "grab":
+			_play_arms_section("walk")
 	else:
 		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.0, delta * 10.0)
 		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.0, delta * 10.0)
+		if _arms_section == "walk":
+			_play_arms_section("idle")
 	# Firing.
 	if want_fire and not reloading and _fire_cd <= 0.0:
 		_try_shoot()
@@ -442,6 +540,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
+	_advance_arms()
 
 
 func _update_camera(delta: float) -> void:
@@ -495,7 +594,7 @@ func _try_shoot() -> void:
 	_muzzle_quad.rotation.z = randf() * TAU
 	if view_mode == 0:
 		pitch = clampf(pitch + 0.012, -1.45, 1.45)
-	if String(w["name"]) == "Shotgun" or String(w["name"]) == "Rifle":
+	if String(w["name"]) == "Shotgun" or String(w["name"]) == "Rifle" or String(w["name"]) == "Sniper":
 		AudioGen.play_shotgun(game)
 	else:
 		AudioGen.play_shot(game)
@@ -512,6 +611,7 @@ func start_reload() -> void:
 		return
 	reloading = true
 	_reload_t = float(w["reload"])
+	_play_arms_section("grab")
 	AudioGen.play_reload(game)
 
 
@@ -522,6 +622,7 @@ func switch_weapon(idx: int) -> void:
 	reloading = false
 	_fire_cd = 0.15
 	_update_viewmodel_gun()
+	_play_arms_section("deploy")
 	_emit_ammo()
 
 

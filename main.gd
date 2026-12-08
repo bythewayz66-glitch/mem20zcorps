@@ -74,6 +74,12 @@ func _ready() -> void:
 	var credit := _label("Gorethax boss model by Atahan3D (CC-BY)", 16, COL_MUTED)
 	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(credit)
+	var credit2 := _label("Winchester rifle by mezuna (CC-BY)  •  M170 Sniper Rifle by Bl4ckGh0st (CC-BY)  •  AK-47 by azoz@toji (CC-BY)", 16, COL_MUTED)
+	credit2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(credit2)
+	var credit3 := _label("Animated FPS Arms by Matt Rafferty (CC-BY)  •  First Person Arms by DJMaesen (CC-BY)", 16, COL_MUTED)
+	credit3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(credit3)
 	_refresh()
 	_options = OptionsPanel.new()
 	_options.visible = false

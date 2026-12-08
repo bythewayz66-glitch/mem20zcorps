@@ -154,7 +154,7 @@ func _ready() -> void:
 			wave = int(run.get("wave", 1))
 			if player != null:
 				player.health = float(run.get("health", player.max_health))
-				player.weapon_index = clampi(int(run.get("weapon_index", 0)), 0, 3)
+				player.weapon_index = clampi(int(run.get("weapon_index", 0)), 0, 5)
 			_start_breather(5.0, "WAVE %d INCOMING" % wave)
 	_update_hud_all()
 	_set_mouse_captured(true)
@@ -642,6 +642,7 @@ func _build_player() -> void:
 	player.rebuild_weapons()
 	var av: Dictionary = save_data["avatar"]
 	player.apply_avatar(int(av.get("outfit", 0)), int(av.get("hat", 0)))
+	player.apply_arms(int(av.get("arms", 0)))
 	player.set_view_mode(0)
 
 
@@ -1350,8 +1351,8 @@ func buy_upgrade(id: String) -> bool:
 
 func buy_avatar(kind: String, idx: int) -> bool:
 	var av: Dictionary = save_data["avatar"]
-	var costs: Array = ShopPanel.OUTFIT_COSTS if kind == "outfit" else ShopPanel.HAT_COSTS
-	var owned_key := "outfits_owned" if kind == "outfit" else "hats_owned"
+	var costs: Array = ShopPanel.OUTFIT_COSTS if kind == "outfit" else (ShopPanel.ARM_COSTS if kind == "arms" else ShopPanel.HAT_COSTS)
+	var owned_key := "outfits_owned" if kind == "outfit" else ("arms_owned" if kind == "arms" else "hats_owned")
 	var owned: Array = av[owned_key]
 	if not (idx in owned):
 		var cost: int = costs[idx]
@@ -1362,6 +1363,8 @@ func buy_avatar(kind: String, idx: int) -> bool:
 	av[kind] = idx
 	GameSave.write_save(save_data)
 	player.apply_avatar(int(av["outfit"]), int(av["hat"]))
+	if kind == "arms":
+		player.apply_arms(idx)
 	return true
 
 
@@ -1369,7 +1372,7 @@ func apply_upgrade(id: String) -> void:
 	match id:
 		"health", "speed", "regen":
 			_apply_player_stats()
-		"pistol_damage", "pistol_rate", "pistol_mag", "pistol_reload", "shotgun_unlock", "shotgun_damage", "shotgun_rate", "shotgun_mag", "shotgun_reload", "smg_unlock", "smg_damage", "smg_rate", "smg_mag", "smg_reload", "rifle_unlock", "rifle_damage", "rifle_rate", "rifle_mag", "rifle_reload":
+		"pistol_damage", "pistol_rate", "pistol_mag", "pistol_reload", "shotgun_unlock", "shotgun_damage", "shotgun_rate", "shotgun_mag", "shotgun_reload", "smg_unlock", "smg_damage", "smg_rate", "smg_mag", "smg_reload", "rifle_unlock", "rifle_damage", "rifle_rate", "rifle_mag", "rifle_reload", "sniper_unlock", "sniper_damage", "sniper_rate", "sniper_mag", "sniper_reload", "ak_unlock", "ak_damage", "ak_rate", "ak_mag", "ak_reload":
 			player.rebuild_weapons()
 		"turret":
 			_build_turret()
@@ -2148,6 +2151,10 @@ func _process(delta: float) -> void:
 		player.switch_weapon(2)
 	if Input.is_action_just_pressed("weapon_4"):
 		player.switch_weapon(3)
+	if Input.is_action_just_pressed("weapon_5"):
+		player.switch_weapon(4)
+	if Input.is_action_just_pressed("weapon_6"):
+		player.switch_weapon(5)
 	if Input.is_action_just_pressed("view_toggle"):
 		cycle_view()
 	for id in Powers.ids():
