@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0a0f0a"/>
+  <rect x="14" y="14" width="484" height="484" rx="84" fill="none" stroke="#39ff6a" stroke-width="10" opacity="0.55"/>
+  <path d="M118 128 H394 L196 330 H394" fill="none" stroke="#39ff6a" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M118 128 H394 L196 330 H394" fill="none" stroke="#7ac74f" stroke-width="52" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+  <circle cx="356" cy="372" r="26" fill="#39ff6a"/>
+  <circle cx="356" cy="372" r="12" fill="#0a0f0a"/>
+  <text x="256" y="470" text-anchor="middle" font-family="monospace" font-size="42" letter-spacing="10" fill="#e8f5d8">ZCORPSE</text>
+</svg>

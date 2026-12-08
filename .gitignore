@@ -1,0 +1,8 @@
+# Godot import cache (regenerates on import)
+/.godot/
+
+# Android build outputs
+/android/build/
+
+# Exported APKs
+*.apk

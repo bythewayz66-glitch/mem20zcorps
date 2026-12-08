@@ -1,0 +1,27 @@
+; Engine configuration file.
+; ZCorpse — 3D zombie survival game at Gabe's WaterShack (Z Corps world).
+
+config_version=5
+
+[application]
+
+config/name="ZCorpse"
+config/description="ZCorpse — a 3D zombie survival game. One night at Gabe's WaterShack in La Jara, Colorado. Hold the yard, spend your tokens, and don't let them take the house. TV-MA."
+run/main_scene="res://splash.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/resizable=false
+window/handheld/orientation=0
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

@@ -1,0 +1,73 @@
+class_name Levels
+extends RefCounted
+## The 5 level arenas of the ZCorpse world map. Each reuses the same wave /
+## token / upgrade systems with its own layout, mood and difficulty tuning.
+
+const LEVELS: Array = [
+	{
+		"name": "The WaterShack Yard", "short": "WaterShack Yard",
+		"desc": "Night one at Gabe's. Hold the yard, keep the shack standing.",
+		"layout": "yard", "target_waves": 5,
+		"count_mul": 1.0, "hp_mul": 1.0, "speed_mul": 1.0,
+		"half": 20.0, "fence": true,
+		"fog": Color(0.05, 0.09, 0.05), "fog_density": 0.016,
+		"sky_top": Color(0.01, 0.02, 0.05), "sky_horizon": Color(0.10, 0.14, 0.10),
+		"moon": Color(0.75, 0.85, 0.65), "ground": Color(0.10, 0.13, 0.08),
+	},
+	{
+		"name": "The Front Yard & The Fence", "short": "Front Yard",
+		"desc": "They're coming over the fence. The gate won't hold forever.",
+		"layout": "front", "target_waves": 6,
+		"count_mul": 1.15, "hp_mul": 1.1, "speed_mul": 1.05,
+		"half": 22.0, "fence": true,
+		"fog": Color(0.07, 0.08, 0.06), "fog_density": 0.018,
+		"sky_top": Color(0.02, 0.02, 0.05), "sky_horizon": Color(0.13, 0.12, 0.08),
+		"moon": Color(0.85, 0.75, 0.55), "ground": Color(0.12, 0.11, 0.08),
+	},
+	{
+		"name": "The Shack Interior", "short": "Shack Interior",
+		"desc": "Inside now. Tight corners, warm lamplight, nowhere to run.",
+		"layout": "interior", "target_waves": 6,
+		"count_mul": 1.0, "hp_mul": 1.15, "speed_mul": 1.1,
+		"half": 12.0, "fence": false,
+		"fog": Color(0.08, 0.06, 0.03), "fog_density": 0.010,
+		"sky_top": Color(0.02, 0.01, 0.01), "sky_horizon": Color(0.12, 0.08, 0.04),
+		"moon": Color(0.9, 0.7, 0.4), "ground": Color(0.16, 0.11, 0.07),
+	},
+	{
+		"name": "Main Street, La Jara", "short": "Main Street",
+		"desc": "The whole town's gone quiet. Hold the street till dawn.",
+		"layout": "street", "target_waves": 8,
+		"count_mul": 1.35, "hp_mul": 1.25, "speed_mul": 1.1,
+		"half": 26.0, "fence": true,
+		"fog": Color(0.05, 0.06, 0.09), "fog_density": 0.02,
+		"sky_top": Color(0.01, 0.02, 0.06), "sky_horizon": Color(0.10, 0.10, 0.16),
+		"moon": Color(0.7, 0.8, 0.95), "ground": Color(0.09, 0.09, 0.10),
+	},
+	{
+		"name": "The Road", "short": "The Road",
+		"desc": "Derby wreck, open ground, red moon. The last stand.",
+		"layout": "road", "target_waves": 10,
+		"count_mul": 1.5, "hp_mul": 1.4, "speed_mul": 1.2,
+		"half": 28.0, "fence": false,
+		"fog": Color(0.10, 0.04, 0.03), "fog_density": 0.02,
+		"sky_top": Color(0.05, 0.01, 0.01), "sky_horizon": Color(0.25, 0.06, 0.04),
+		"moon": Color(0.95, 0.35, 0.25), "ground": Color(0.11, 0.08, 0.06),
+	},
+]
+
+
+static func count() -> int:
+	return LEVELS.size()
+
+
+static func get_level(i: int) -> Dictionary:
+	return LEVELS[clampi(i, 0, LEVELS.size() - 1)]
+
+
+static func stars_for(health_frac: float) -> int:
+	if health_frac >= 0.75:
+		return 3
+	if health_frac >= 0.4:
+		return 2
+	return 1

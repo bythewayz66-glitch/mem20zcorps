@@ -1,0 +1,26 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS: fence-segment.glb loads as PackedScene
+PASS: fence GLB has 7 meshes (got 7)
+PASS: fence GLB has 84 triangles (got 84)
+PASS: yard has 16 fence segments (got 16)
+PASS: all 16 yard segments carry the Kilnz GLB (got 16)
+PASS: all 16 GLBs have 7 meshes / 84 tris with the segment material (got 16)
+PASS: east/west GLBs rotated 90 degrees, north/south unrotated (got 16)
+PASS: fence damage reduces HP (100 -> 50)
+PASS: fence damage darkens the tint (r=0.21)
+PASS: fence segment breaks at 0 HP
+PASS: broken segment leaves physics (layer/mask 0)
+PASS: repaired segment returns to physics (layer/mask 1)
+PASS: repair revives the segment
+PASS: repair refills HP to max
+PASS: repair resets the wood color
+PASS: repair stands the segment back up
+PASS: repair restores the segment position
+PASS: street level found (index 3)
+PASS: street has 16 fence segments (got 16)
+PASS: street segments keep their solid concrete boxes (got 16)
+PASS: street segments carry no wooden GLB (got 16)
+FENCE TEST: 0 failure(s)
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

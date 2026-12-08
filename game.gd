@@ -1,0 +1,1790 @@
+class_name Game
+extends Node3D
+## ZCorpse — 3D zombie survival at Gabe's WaterShack.
+## Waves of zombies, tokens, upgrades, 5 levels, 3 view modes.
+## The arena, HUD and input are all built in code (no external assets).
+
+const ZombieScene := preload("res://zombie.gd")
+const BossScene := preload("res://boss.gd")
+const TokenScene := preload("res://token.gd")
+
+var level_index := 0
+var level: Dictionary = {}
+var arena_half := 20.0
+var save_data: Dictionary = {}
+var player: Player = null
+var state := "breather"  # breather | wave | over | complete
+var wave := 1
+var score := 0
+var kills := 0
+var spawn_queue := 0
+var spawn_interval := 1.0
+var _spawn_t := 0.0
+var _breather_t := 5.0
+var zombies: Array = []
+var boss: Boss = null
+var fence_segments: Array = []
+var trap_zones: Array = []
+var mines: Array = []
+var _turrets: Array = []
+var _electric_built := false
+var _turret_built := 0
+var _spikes_built := false
+var _porch_lights: Array = []
+var _env: Environment = null
+var _moon: DirectionalLight3D = null
+var _last_brightness := -1.0
+var _rng := RandomNumberGenerator.new()
+
+# HUD / input state.
+var hud: CanvasLayer
+var touch_mode := false
+var _joy_id := -1
+var _joy_origin := Vector2.ZERO
+var _joy_vec := Vector2.ZERO
+var _look_id := -1
+var _look_last := Vector2.ZERO
+var _aim_dragging := false
+var _fire_held := false
+var _mouse_fire := false
+var _shop_open := false
+var _options_open := false
+
+var _wave_label: Label
+var _left_label: Label
+var _score_label: Label
+var _tokens_label: Label
+var _health_bar: ProgressBar
+var _health_text: Label
+var _ammo_label: Label
+var _weapon_label: Label
+var _banner: Label
+var _banner_t := 0.0
+var _boss_box: VBoxContainer
+var _boss_label: Label
+var _boss_bar: ProgressBar
+var _flash: ColorRect
+var _crosshair: Control
+var _view_btn: Button
+var _pause_btn: Button
+var _fire_btn: Button
+var _reload_btn: Button
+var _jump_btn: Button
+var _weapon_btn: Button
+var _joy_base: Panel
+var _joy_knob: Panel
+var _breather_panel: PanelContainer
+var _breather_text: Label
+var _pause_panel: PanelContainer
+var _over_panel: PanelContainer
+var _over_stats: Label
+var _complete_panel: PanelContainer
+var _complete_stats: Label
+var _next_btn: Button
+var _shop: ShopPanel
+var _options: OptionsPanel
+
+
+func _ready() -> void:
+	_rng.randomize()
+	InputSetup.ensure_actions()
+	GameOptions.load_all()
+	GameOptions.apply()
+	touch_mode = DisplayServer.is_touchscreen_available()
+	save_data = GameSave.load_save()
+	level_index = clampi(GameSave.launch_level, 0, Levels.count() - 1)
+	level = Levels.get_level(level_index)
+	arena_half = float(level["half"])
+	_build_environment()
+	_build_arena()
+	_build_player()
+	_build_hud()
+	_apply_home_upgrades()
+	AudioGen.start_ambient(self)
+	# Resume a saved run, or start fresh.
+	var run: Dictionary = GameSave.launch_run
+	if run.is_empty():
+		score = 0
+		kills = 0
+		wave = 1
+		_start_breather(5.0, "WAVE 1 INCOMING")
+	else:
+		score = int(run.get("score", 0))
+		kills = int(run.get("kills", 0))
+		wave = int(run.get("wave", 1))
+		if player != null:
+			player.health = float(run.get("health", player.max_health))
+			player.weapon_index = clampi(int(run.get("weapon_index", 0)), 0, 3)
+		_start_breather(5.0, "WAVE %d INCOMING" % wave)
+	_update_hud_all()
+	_set_mouse_captured(true)
+
+
+func upgrade_level(id: String) -> int:
+	return int((save_data["upgrades"] as Dictionary).get(id, 0))
+
+
+func player_alive() -> bool:
+	return player != null and not player.dead
+
+
+# ---------------------------------------------------------------- environment
+
+func _fog_density() -> float:
+	return float(level["fog_density"]) * 0.6 * pow(0.75, upgrade_level("porch"))
+
+
+## Applies the brightness slider (and the brighter 1.2.0 defaults) to every
+## light in the scene: sky ambient, red moon, tonemap exposure, fog, and
+## all porch / yard lights. Called on build, on porch upgrades, and live
+## from _process whenever the slider moves.
+func _apply_brightness() -> void:
+	if _env == null:
+		return
+	var b := GameOptions.brightness()
+	_env.ambient_light_energy = 1.0 * b
+	_env.tonemap_exposure = 0.85 + 0.3 * b
+	_env.fog_density = _fog_density()
+	if _moon != null:
+		_moon.light_energy = 1.2 * b
+	_apply_porch()
+
+
+func _build_environment() -> void:
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = level["sky_top"]
+	sm.sky_horizon_color = level["sky_horizon"]
+	sm.ground_bottom_color = Color(0.02, 0.02, 0.02)
+	sm.ground_horizon_color = level["sky_horizon"]
+	sky.sky_material = sm
+	_env.sky = sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_env.fog_enabled = true
+	_env.fog_light_color = level["fog"]
+	_env.glow_enabled = GameOptions.glow_on()
+	var we := WorldEnvironment.new()
+	we.environment = _env
+	add_child(we)
+	_moon = DirectionalLight3D.new()
+	_moon.rotation_degrees = Vector3(-52, 35, 0)
+	_moon.light_color = level["moon"]
+	_moon.shadow_enabled = GameOptions.shadows_on()
+	add_child(_moon)
+	_apply_brightness()
+
+
+# ---------------------------------------------------------------- materials / helpers
+
+func _mat(color: Color, rough := 0.9, metallic := 0.0, emission := Color(0, 0, 0), emission_e := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.metallic = metallic
+	if emission_e > 0.0:
+		m.emission_enabled = true
+		m.emission = emission
+		m.emission_energy_multiplier = emission_e
+	return m
+
+
+func _box(parent: Node, size: Vector3, pos: Vector3, mat: Material, collide := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	if collide:
+		var body := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		col.shape = shape
+		body.add_child(col)
+		mi.add_child(body)
+	return mi
+
+
+func _cyl(parent: Node, r_top: float, r_bottom: float, height: float, pos: Vector3, mat: Material, collide := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bottom
+	c.height = height
+	mi.mesh = c
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	if collide:
+		var body := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.radius = maxf(r_top, r_bottom)
+		shape.height = height
+		col.shape = shape
+		body.add_child(col)
+		mi.add_child(body)
+	return mi
+
+
+func _light(parent: Node, pos: Vector3, color: Color, energy: float, range_m: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = range_m
+	l.shadow_enabled = false
+	parent.add_child(l)
+	return l
+
+
+# ---------------------------------------------------------------- arena
+
+func _build_arena() -> void:
+	var layout: String = level["layout"]
+	var ground_mat := _mat(level["ground"])
+	var ground := _box(self, Vector3(arena_half * 2 + 30, 1, arena_half * 2 + 30), Vector3(0, -0.5, 0), ground_mat, true)
+	ground.name = "Ground"
+	if bool(level["fence"]):
+		_build_fence()
+	match layout:
+		"yard":
+			_build_shack(Vector3(0, 0, -arena_half + 6))
+			_build_car(Vector3(9, 0, 4), 0.5, false)
+			_build_tire_pile(Vector3(-11, 0, -6))
+			_build_tire_pile(Vector3(-13, 0, 8))
+			_build_streetlamp(Vector3(-6, 0, -arena_half + 11))
+			_build_streetlamp(Vector3(7, 0, -arena_half + 11))
+		"front":
+			_build_shack(Vector3(0, 0, -arena_half + 6))
+			_build_car(Vector3(-10, 0, 2), -0.4, false)
+			_build_car(Vector3(11, 0, -3), 0.9, false)
+			_build_streetlamp(Vector3(-8, 0, 2))
+			_build_streetlamp(Vector3(8, 0, 6))
+			_build_tire_pile(Vector3(13, 0, 10))
+		"interior":
+			_build_interior()
+		"street":
+			_build_street()
+		"road":
+			_build_road()
+
+
+func _build_fence() -> void:
+	var seg_w := (arena_half * 2.0) / 4.0
+	var hp := 100.0 + 60.0 * upgrade_level("fence")
+	var wood := _mat(Color(0.32, 0.22, 0.13))
+	var concrete := _mat(Color(0.35, 0.35, 0.38))
+	var mat: Material = concrete if String(level["layout"]) == "street" else wood
+	for side in range(4):
+		for i in range(4):
+			var pos := Vector3.ZERO
+			var size := Vector3(seg_w - 0.15, 2.2, 0.3)
+			match side:
+				0:  # North.
+					pos = Vector3(-arena_half + seg_w * (i + 0.5), 1.1, -arena_half)
+				1:  # South.
+					pos = Vector3(-arena_half + seg_w * (i + 0.5), 1.1, arena_half)
+				2:  # West.
+					pos = Vector3(-arena_half, 1.1, -arena_half + seg_w * (i + 0.5))
+					size = Vector3(0.3, 2.2, seg_w - 0.15)
+				_:  # East.
+					pos = Vector3(arena_half, 1.1, -arena_half + seg_w * (i + 0.5))
+					size = Vector3(0.3, 2.2, seg_w - 0.15)
+			var seg_mat := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var mi := _box(self, size, pos, seg_mat, true)
+			mi.name = "FenceSeg_%d_%d" % [side, i]
+			# Kilnz fence GLB: the anchor box stays as invisible collision +
+			# the typed MeshInstance3D the damage/repair code expects; the
+			# GLB rides as its child so break/repair tweens move it too.
+			# The per-segment material is overridden onto every GLB mesh so
+			# damage tinting and repair color reset stay visible. Street
+			# layout keeps the solid concrete box (no wooden GLB).
+			if String(level["layout"]) != "street":
+				mi.mesh = null
+				var fence_inst := _kilnz_instance("res://models/fence-segment.glb", mi, Vector3(0, -1.1, 0))
+				if fence_inst != null:
+					if side >= 2:
+						fence_inst.rotation.y = PI / 2.0
+					fence_inst.scale = Vector3((seg_w - 0.15) / 9.85, 1.0, 1.0)
+					var stack: Array = [fence_inst]
+					while not stack.is_empty():
+						var n: Node = stack.pop_back()
+						for c in n.get_children():
+							stack.append(c)
+						if n is MeshInstance3D:
+							(n as MeshInstance3D).material_override = seg_mat
+			fence_segments.append({
+				"mesh": mi, "mat": seg_mat, "hp": hp, "max_hp": hp,
+				"alive": true, "pos": pos, "side": side, "idx": i,
+			})
+
+
+func _build_shack(pos: Vector3) -> void:
+	var shack := Node3D.new()
+	shack.position = pos
+	add_child(shack)
+	var wall_mat := _mat(Color(0.42, 0.30, 0.18))
+	# Back wall, side walls, front wall with a door gap (door faces +Z, the yard).
+	# The wall boxes stay as invisible collision; the Kilnz shack GLB
+	# carries the visible shell, roof and porch. Windows, porch light,
+	# counter and bongs stay in code below.
+	var bw1 := _box(shack, Vector3(8, 4.2, 0.3), Vector3(0, 2.1, -3), wall_mat, true)
+	bw1.mesh = null
+	var bw2 := _box(shack, Vector3(0.3, 4.2, 6), Vector3(-4, 2.1, 0), wall_mat, true)
+	bw2.mesh = null
+	var bw3 := _box(shack, Vector3(0.3, 4.2, 6), Vector3(4, 2.1, 0), wall_mat, true)
+	bw3.mesh = null
+	var bw4 := _box(shack, Vector3(2.6, 4.2, 0.3), Vector3(-2.7, 2.1, 3), wall_mat, true)
+	bw4.mesh = null
+	var bw5 := _box(shack, Vector3(2.6, 4.2, 0.3), Vector3(2.7, 2.1, 3), wall_mat, true)
+	bw5.mesh = null
+	var bw6 := _box(shack, Vector3(2.8, 1.6, 0.3), Vector3(0, 3.4, 3), wall_mat, true)
+	bw6.mesh = null
+	_kilnz_instance("res://models/shack.glb", shack, Vector3.ZERO)
+	# Warm windows.
+	var win_mat := _mat(Color(1.0, 0.75, 0.35), 0.4, 0.0, Color(1.0, 0.65, 0.25), 1.6)
+	_box(shack, Vector3(1.4, 1.2, 0.1), Vector3(-2.7, 2.4, 3.16), win_mat, false)
+	_box(shack, Vector3(1.4, 1.2, 0.1), Vector3(2.7, 2.4, 3.16), win_mat, false)
+	# Porch: warm light (floor and posts come from the GLB).
+	var porch := _light(shack, Vector3(0, 3.0, 4.6), Color(1.0, 0.72, 0.35), 1.6, 14.0)
+	_porch_lights.append(porch)
+	# Counter with the bongs — the shack ritual, as an easter egg.
+	_box(shack, Vector3(3.2, 1.0, 0.8), Vector3(-1.6, 0.5, -2.2), _mat(Color(0.25, 0.18, 0.12)), true)
+	var bong_mat := _mat(Color(0.15, 0.55, 0.25), 0.2, 0.3, Color(0.1, 0.5, 0.2), 0.7)
+	for bx in [-2.6, -1.6, -0.6]:
+		_cyl(shack, 0.09, 0.13, 0.55, Vector3(bx, 1.28, -2.2), bong_mat, false)
+
+
+func _build_interior() -> void:
+	var h := arena_half
+	var wall_mat := _mat(Color(0.38, 0.28, 0.17))
+	var floor_mat := _mat(Color(0.30, 0.20, 0.12))
+	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), floor_mat, false)
+	# Walls with a door gap on the south wall (zombies come through the door).
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, -h), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(-h, 2.0, 0), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(h, 2.0, 0), wall_mat, true)
+	_box(self, Vector3(h - 1.2, 4.0, 0.4), Vector3(-(h + 1.2) / 2.0, 2.0, h), wall_mat, true)
+	_box(self, Vector3(h - 1.2, 4.0, 0.4), Vector3((h + 1.2) / 2.0, 2.0, h), wall_mat, true)
+	_box(self, Vector3(2.4, 1.4, 0.4), Vector3(0, 3.3, h), wall_mat, true)
+	# Furniture: couch, table, counter with bongs, rug, lamps.
+	var couch_mat := _mat(Color(0.25, 0.30, 0.22))
+	_box(self, Vector3(3.4, 0.9, 1.2), Vector3(-6, 0.45, -6), couch_mat, true)
+	_box(self, Vector3(3.4, 1.0, 0.4), Vector3(-6, 1.0, -6.6), couch_mat, true)
+	_box(self, Vector3(2.2, 0.7, 1.2), Vector3(5, 0.35, -4), _mat(Color(0.30, 0.20, 0.12)), true)
+	_box(self, Vector3(3.2, 1.0, 0.8), Vector3(6, 0.5, 6), _mat(Color(0.25, 0.18, 0.12)), true)
+	var bong_mat := _mat(Color(0.15, 0.55, 0.25), 0.2, 0.3, Color(0.1, 0.5, 0.2), 0.7)
+	for bx in [5.2, 6.0, 6.8]:
+		_cyl(self, 0.09, 0.13, 0.55, Vector3(bx, 1.28, 6), bong_mat, false)
+	_box(self, Vector3(6, 0.05, 4), Vector3(0, 0.08, 0), _mat(Color(0.45, 0.12, 0.10)), false)
+	_porch_lights.append(_light(self, Vector3(-6, 3.0, -6), Color(1.0, 0.7, 0.35), 1.4, 12.0))
+	_porch_lights.append(_light(self, Vector3(6, 3.0, 6), Color(1.0, 0.7, 0.35), 1.4, 12.0))
+
+
+func _build_street() -> void:
+	var h := arena_half
+	# Buildings on both sides with lit windows.
+	var bmat := _mat(Color(0.22, 0.20, 0.24))
+	var win_mat := _mat(Color(1.0, 0.8, 0.4), 0.4, 0.0, Color(1.0, 0.7, 0.3), 1.4)
+	for sx in [-1, 1]:
+		for i in range(4):
+			var z := -h + 7 + i * 13.0
+			_box(self, Vector3(6, 7 + (i % 2) * 2, 10), Vector3(sx * (h + 3), 3.5, z), bmat, true)
+			for wy in [2.5, 4.5]:
+				_box(self, Vector3(0.15, 1.2, 1.4), Vector3(sx * (h + 0.1), wy, z - 2.5), win_mat, false)
+				_box(self, Vector3(0.15, 1.2, 1.4), Vector3(sx * (h + 0.1), wy, z + 2.5), win_mat, false)
+	# Street center line.
+	_box(self, Vector3(0.3, 0.02, h * 2), Vector3(0, 0.02, 0), _mat(Color(0.8, 0.7, 0.2)), false)
+	_build_car(Vector3(-4, 0, -8), 0.1, false)
+	_build_car(Vector3(5, 0, 10), 3.2, false)
+	for z in [-14, 0, 14]:
+		_build_streetlamp(Vector3(-h + 2, 0, z))
+		_build_streetlamp(Vector3(h - 2, 0, z + 4))
+
+
+func _build_road() -> void:
+	var h := arena_half
+	_build_car(Vector3(2, 0.4, -3), 0.7, true)
+	_build_car(Vector3(-8, 0, 8), 2.2, true)
+	_build_car(Vector3(10, 0, 12), 1.4, true)
+	# Telephone poles down one side.
+	for i in range(4):
+		var z := -h + 6 + i * 12.0
+		_cyl(self, 0.14, 0.18, 7.0, Vector3(-h + 2, 3.5, z), _mat(Color(0.25, 0.18, 0.12)), false)
+		_box(self, Vector3(0.2, 0.2, 2.4), Vector3(-h + 2, 6.4, z), _mat(Color(0.25, 0.18, 0.12)), false)
+	# Debris.
+	for p in [Vector3(-4, 0.3, 6), Vector3(7, 0.25, -9), Vector3(-12, 0.3, -2), Vector3(4, 0.2, 14)]:
+		_box(self, Vector3(1.2, 0.6, 0.8), p, _mat(Color(0.20, 0.18, 0.16)), true)
+	_build_tire_pile(Vector3(-6, 0, -12))
+	_porch_lights.append(_light(self, Vector3(2, 3.0, -3), Color(1.0, 0.4, 0.25), 1.2, 10.0))
+
+
+func _build_car(pos: Vector3, rot_y: float, wrecked: bool) -> void:
+	var car := Node3D.new()
+	car.position = pos
+	car.rotation.y = rot_y
+	if wrecked:
+		car.rotation.z = 0.28
+	add_child(car)
+	# Body and cabin stay as invisible collision; the Kilnz car GLB carries
+	# the visible body, cabin and wheels. Headlights stay in code.
+	var paint := _mat(Color(0.45, 0.10, 0.10) if wrecked else Color(0.15, 0.30, 0.45), 0.5, 0.4)
+	var cbody := _box(car, Vector3(1.9, 0.65, 4.4), Vector3(0, 0.55, 0), paint, true)
+	cbody.mesh = null
+	var ccabin := _box(car, Vector3(1.7, 0.6, 2.2), Vector3(0, 1.15, -0.3), _mat(Color(0.08, 0.10, 0.14), 0.3, 0.5), true)
+	ccabin.mesh = null
+	_kilnz_instance("res://models/car-red.glb" if wrecked else "res://models/car-blue.glb", car, Vector3.ZERO)
+	if not wrecked:
+		var hl := _mat(Color(1.0, 0.9, 0.6), 0.3, 0.0, Color(1.0, 0.85, 0.5), 1.2)
+		_box(car, Vector3(0.3, 0.18, 0.1), Vector3(-0.6, 0.6, 2.21), hl, false)
+		_box(car, Vector3(0.3, 0.18, 0.1), Vector3(0.6, 0.6, 2.21), hl, false)
+
+
+# Kilnz GLBs carry the engine's default scene camera + sun as extra nodes.
+# They are inert in-game but do not belong in a prop, so strip them here.
+# TODO (Kilnz): the exporter should not emit the default Camera/Sun at all.
+func _kilnz_instance(path: String, parent: Node, pos: Vector3) -> Node3D:
+	var glb := load(path) as PackedScene
+	if glb == null:
+		push_error("Kilnz GLB missing: " + path)
+		return null
+	var inst := glb.instantiate() as Node3D
+	for c in inst.get_children():
+		if c is Camera3D or c is DirectionalLight3D or c is OmniLight3D:
+			c.queue_free()
+	inst.position = pos
+	parent.add_child(inst)
+	return inst
+
+func _build_tire_pile(pos: Vector3) -> void:
+	# Kilnz GLB (real torus tires) with the original bottom cylinder kept as
+	# invisible collision, so gameplay is unchanged. No fallback cylinders:
+	# if the GLB fails to load, that is a Kilnz failure and must stay visible.
+	var anchor := _cyl(self, 0.38, 0.38, 0.26, pos + Vector3(0, 0.14, 0), _mat(Color(0.06, 0.06, 0.06)), true)
+	anchor.mesh = null
+	_kilnz_instance("res://models/tire-pile.glb", self, pos)
+
+
+func _build_streetlamp(pos: Vector3) -> void:
+	_cyl(self, 0.09, 0.12, 5.0, pos + Vector3(0, 2.5, 0), _mat(Color(0.15, 0.15, 0.16)), false)
+	_box(self, Vector3(0.7, 0.18, 0.3), pos + Vector3(0, 5.0, 0), _mat(Color(0.15, 0.15, 0.16)), false)
+	var lamp := _light(self, pos + Vector3(0, 4.8, 0), Color(0.85, 0.9, 1.0), 1.1, 12.0)
+	_porch_lights.append(lamp)
+
+
+# ---------------------------------------------------------------- player
+
+func _build_player() -> void:
+	player = Player.new()
+	player.game = self
+	player.position = Vector3(0, 0.2, arena_half - 6)
+	add_child(player)
+	player.sensitivity = float(GameOptions.getv("sensitivity", 1.0))
+	player.died.connect(_on_player_died)
+	player.health_changed.connect(_on_health_changed)
+	player.ammo_changed.connect(_on_ammo_changed)
+	_apply_player_stats()
+	player.rebuild_weapons()
+	var av: Dictionary = save_data["avatar"]
+	player.apply_avatar(int(av.get("outfit", 0)), int(av.get("hat", 0)))
+	player.set_view_mode(0)
+
+
+func _apply_player_stats() -> void:
+	var mh := 100.0 + 25.0 * upgrade_level("health")
+	var rg := 0.6 * upgrade_level("regen")
+	var sm := 1.0 + 0.08 * upgrade_level("speed")
+	player.apply_stats(mh, rg, sm)
+
+
+func _apply_home_upgrades() -> void:
+	_apply_porch()
+	if upgrade_level("spikes") > 0:
+		_build_spikes()
+	if upgrade_level("turret") > 0:
+		_build_turret()
+	if upgrade_level("electric") > 0:
+		_build_electric()
+	if upgrade_level("mines") > 0:
+		_build_mines()
+
+
+func _apply_porch() -> void:
+	var lvl := upgrade_level("porch")
+	var b := GameOptions.brightness()
+	for l in _porch_lights:
+		(l as OmniLight3D).light_energy = (2.2 + 0.8 * lvl) * b
+		(l as OmniLight3D).omni_range = 14.0 + 2.0 * lvl
+	if _env != null:
+		_env.fog_density = _fog_density()
+
+
+func _build_spikes() -> void:
+	if _spikes_built:
+		return
+	_spikes_built = true
+	var h := arena_half
+	var base_mat := _mat(Color(0.18, 0.18, 0.20), 0.6, 0.5)
+	var spike_mat := _mat(Color(0.55, 0.55, 0.58), 0.4, 0.7)
+	var sides: Array = [
+		{"pos": Vector3(0, 0.08, -(h - 1.6)), "size": Vector3(h * 2 - 2, 0.16, 0.9), "horizontal": true},
+		{"pos": Vector3(0, 0.08, h - 1.6), "size": Vector3(h * 2 - 2, 0.16, 0.9), "horizontal": true},
+		{"pos": Vector3(-(h - 1.6), 0.08, 0), "size": Vector3(0.9, 0.16, h * 2 - 2), "horizontal": false},
+		{"pos": Vector3(h - 1.6, 0.08, 0), "size": Vector3(0.9, 0.16, h * 2 - 2), "horizontal": false},
+	]
+	for s in sides:
+		_box(self, s["size"], s["pos"], base_mat, false)
+		var n := int((s["size"].x if bool(s["horizontal"]) else s["size"].z) / 0.55)
+		for i in range(n):
+			var t := -((n - 1) * 0.55) / 2.0 + i * 0.55
+			var p: Vector3 = s["pos"]
+			if bool(s["horizontal"]):
+				p.x += t
+			else:
+				p.z += t
+			_cyl(self, 0.0, 0.09, 0.4, p + Vector3(0, 0.25, 0), spike_mat, false)
+		var half_len: float = (s["size"].x if bool(s["horizontal"]) else s["size"].z) / 2.0
+		var p2: Vector3 = s["pos"]
+		if bool(s["horizontal"]):
+			trap_zones.append({"min": Vector3(p2.x - half_len, 0, p2.z - 0.6), "max": Vector3(p2.x + half_len, 2, p2.z + 0.6)})
+		else:
+			trap_zones.append({"min": Vector3(p2.x - 0.6, 0, p2.z - half_len), "max": Vector3(p2.x + 0.6, 2, p2.z + half_len)})
+
+
+# ---------------------------------------------------------------- defense (1.3.0)
+
+## Auto-turret: Lv 1 builds one by the shack, Lv 3 builds a second on the
+## other side. Each level raises damage and fire rate. Built once per level
+## step; buying the upgrade mid-game adds the turret immediately.
+func _build_turret() -> void:
+	var lvl := upgrade_level("turret")
+	if lvl <= 0:
+		return
+	var want := 1 if lvl < 3 else 2
+	while _turret_built < want:
+		var side := -1.0 if _turret_built == 0 else 1.0
+		var base := Vector3(side * 5.0, 0, 7.0)
+		var post_mat := _mat(Color(0.25, 0.25, 0.28), 0.6, 0.4)
+		var post := _box(self, Vector3(0.5, 1.6, 0.5), base + Vector3(0, 0.8, 0), post_mat, false)
+		post.name = "TurretPost_%d" % _turret_built
+		var head := Node3D.new()
+		head.position = base + Vector3(0, 1.75, 0)
+		add_child(head)
+		var head_mat := _mat(Color(0.15, 0.15, 0.17), 0.5, 0.6)
+		_box(head, Vector3(0.5, 0.3, 0.5), Vector3.ZERO, head_mat, false)
+		var barrel_mat := _mat(Color(0.1, 0.1, 0.11), 0.4, 0.7)
+		var barrel := _cyl(head, 0.05, 0.05, 0.9, Vector3(0, 0.05, -0.55), barrel_mat, false)
+		barrel.rotation.x = PI * 0.5
+		var lamp_mat := _mat(Color(0.1, 0.02, 0.02), 0.4, 0.0, Color(1.0, 0.1, 0.1), 2.0)
+		_box(head, Vector3(0.12, 0.12, 0.12), Vector3(0, 0.22, 0), lamp_mat, false)
+		_turrets.append({"node": head, "pos": base + Vector3(0, 1.75, 0), "cd": 0.0})
+		_turret_built += 1
+
+
+## Electric fence: a crackling cyan wire along the top of every fence side.
+## The damage itself lives in Zombie._attack_fence (8/s per level).
+func _build_electric() -> void:
+	if _electric_built or fence_segments.is_empty():
+		return
+	_electric_built = true
+	var h := arena_half
+	var wire_mat := _mat(Color(0.1, 0.4, 0.5), 0.4, 0.0, Color(0.2, 0.8, 1.0), 2.5)
+	for side in range(4):
+		var size := Vector3(h * 2.0, 0.08, 0.08)
+		var pos := Vector3(0, 2.35, -h)
+		match side:
+			1:
+				pos = Vector3(0, 2.35, h)
+			2:
+				pos = Vector3(-h, 2.35, 0)
+				size = Vector3(0.08, 0.08, h * 2.0)
+			3:
+				pos = Vector3(h, 2.35, 0)
+				size = Vector3(0.08, 0.08, h * 2.0)
+		_box(self, size, pos, wire_mat, false)
+	# Small blue glow posts at the corners so it reads at night.
+	var post_mat := _mat(Color(0.1, 0.3, 0.45), 0.4, 0.0, Color(0.2, 0.7, 1.0), 1.5)
+	for cx in [-h, h]:
+		for cz in [-h, h]:
+			_box(self, Vector3(0.16, 0.5, 0.16), Vector3(cx, 2.5, cz), post_mat, false)
+
+
+## Land mines: 3 per level, refilled at the start of every wave. A zombie
+## that steps within 1.3 m sets one off; it hurts everything in 3.5 m.
+func _build_mines() -> void:
+	var lvl := upgrade_level("mines")
+	for m in mines:
+		var mesh: MeshInstance3D = m["mesh"]
+		if is_instance_valid(mesh):
+			mesh.queue_free()
+	mines.clear()
+	if lvl <= 0:
+		return
+	var want := 3 * lvl
+	var h := arena_half - 2.0
+	for i in range(want):
+		var ang := _rng.randf() * TAU
+		var r := _rng.randf_range(4.0, h)
+		var pos := Vector3(cos(ang) * r, 0, sin(ang) * r)
+		var disc_mat := _mat(Color(0.12, 0.12, 0.13), 0.5, 0.5)
+		var disc := _cyl(self, 0.35, 0.4, 0.14, pos + Vector3(0, 0.07, 0), disc_mat, false)
+		disc.name = "Mine_%d" % i
+		var blink_mat := _mat(Color(0.2, 0.02, 0.02), 0.4, 0.0, Color(1.0, 0.1, 0.1), 3.0)
+		_box(disc, Vector3(0.1, 0.06, 0.1), Vector3(0, 0.1, 0), blink_mat, false)
+		mines.append({"pos": pos, "mesh": disc, "alive": true})
+
+
+## Called by a zombie that just stepped somewhere: if a live mine is close,
+## blow it up and hurt every zombie in the blast. Returns true if one blew.
+func mine_hit_at(pos: Vector3) -> bool:
+	var lvl := upgrade_level("mines")
+	if lvl <= 0:
+		return false
+	for m in mines:
+		if not bool(m["alive"]):
+			continue
+		var mp: Vector3 = m["pos"]
+		if Vector2(pos.x - mp.x, pos.z - mp.z).length() <= 1.3:
+			m["alive"] = false
+			var mesh: MeshInstance3D = m["mesh"]
+			if is_instance_valid(mesh):
+				mesh.queue_free()
+			_spawn_hit_spark(mp + Vector3(0, 0.5, 0))
+			AudioGen.play_shotgun(self)
+			var dmg := 60.0 + 40.0 * lvl
+			for z in zombies:
+				if (z as Zombie).is_alive():
+					var zp: Vector3 = (z as Zombie).global_position
+					if Vector2(zp.x - mp.x, zp.z - mp.z).length() <= 3.5:
+						(z as Zombie).take_damage(dmg, false)
+			return true
+	return false
+
+
+## Each turret shoots the nearest zombie in range on its own cooldown.
+func _fire_turrets(delta: float) -> void:
+	var lvl := upgrade_level("turret")
+	if lvl <= 0 or _turrets.is_empty():
+		return
+	var dmg := 12.0 + 6.0 * lvl
+	var interval := maxf(0.25, 0.55 - 0.08 * lvl)
+	for t in _turrets:
+		t["cd"] = float(t["cd"]) - delta
+		if float(t["cd"]) > 0.0:
+			continue
+		var tp: Vector3 = t["pos"]
+		var best: Zombie = null
+		var best_d := 18.0
+		for z in zombies:
+			if not (z as Zombie).is_alive():
+				continue
+			var d: float = (z as Zombie).global_position.distance_to(tp)
+			if d < best_d:
+				best_d = d
+				best = z
+		# Turrets will also take on the boss when he is the nearer threat.
+		var best_boss: Boss = null
+		var best_boss_d := 18.0
+		if boss != null and boss.is_alive():
+			var db: float = boss.global_position.distance_to(tp)
+			if db < best_boss_d:
+				best_boss_d = db
+				best_boss = boss
+		if best_boss != null and (best == null or best_boss_d < best_d):
+			t["cd"] = interval
+			var head_b: Node3D = t["node"]
+			var look_b: Vector3 = best_boss.global_position - tp
+			look_b.y = 0.0
+			if look_b.length() > 0.01:
+				head_b.rotation.y = atan2(look_b.x, look_b.z) + PI
+			best_boss.take_damage(dmg, false)
+			_spawn_hit_spark(best_boss.global_position + Vector3(0, 1.0, 0))
+			AudioGen.play_shot(self)
+			continue
+		if best == null:
+			continue
+		t["cd"] = interval
+		var head: Node3D = t["node"]
+		var look: Vector3 = best.global_position - tp
+		look.y = 0.0
+		if look.length() > 0.01:
+			head.rotation.y = atan2(look.x, look.z) + PI
+		best.take_damage(dmg, false)
+		_spawn_hit_spark(best.global_position + Vector3(0, 1.0, 0))
+		AudioGen.play_shot(self)
+
+
+## Fence Repair: every segment — even a broken one — stands back up at
+## full HP, and every segment gains +20 max HP.
+func _repair_fence() -> void:
+	for seg in fence_segments:
+		var s: Dictionary = seg
+		s["max_hp"] = float(s["max_hp"]) + 20.0
+		s["hp"] = float(s["max_hp"])
+		var mat: StandardMaterial3D = s["mat"]
+		mat.albedo_color = Color(0.32, 0.22, 0.13)
+		if not bool(s["alive"]):
+			s["alive"] = true
+			var mesh: MeshInstance3D = s["mesh"]
+			mesh.rotation.x = 0.0
+			mesh.position = s["pos"]
+			for c in mesh.get_children():
+				if c is StaticBody3D:
+					# Godot 4.7 removed CollisionObject3D.disabled; a
+					# zeroed layer/mask is how a body leaves physics now.
+					(c as StaticBody3D).set_deferred("collision_layer", 1)
+					(c as StaticBody3D).set_deferred("collision_mask", 1)
+
+
+func trap_damage_at(pos: Vector3) -> float:
+	var lvl := upgrade_level("spikes")
+	if lvl <= 0:
+		return 0.0
+	for z in trap_zones:
+		var mn: Vector3 = z["min"]
+		var mx: Vector3 = z["max"]
+		if pos.x >= mn.x and pos.x <= mx.x and pos.z >= mn.z and pos.z <= mx.z:
+			return 5.0 + 15.0 * lvl
+	return 0.0
+
+
+# ---------------------------------------------------------------- fence
+
+func fence_segment_at_crossing(from: Vector3, to: Vector3) -> int:
+	if fence_segments.is_empty():
+		return -1
+	var h := arena_half
+	var from_out := absf(from.x) > h or absf(from.z) > h
+	var to_in := absf(to.x) <= h and absf(to.z) <= h
+	if not from_out or not to_in:
+		return -1
+	var seg_w := (h * 2.0) / 4.0
+	var side := -1
+	var coord := 0.0
+	if from.x > h and to.x <= h:
+		side = 3
+		coord = to.z
+	elif from.x < -h and to.x >= -h:
+		side = 2
+		coord = to.z
+	elif from.z > h and to.z <= h:
+		side = 1
+		coord = to.x
+	elif from.z < -h and to.z >= -h:
+		side = 0
+		coord = to.x
+	if side < 0:
+		return -1
+	var idx := clampi(int((coord + h) / seg_w), 0, 3)
+	var gi := side * 4 + idx
+	var seg: Dictionary = fence_segments[gi]
+	if bool(seg["alive"]):
+		return gi
+	return -1
+
+
+func fence_segment_alive(i: int) -> bool:
+	if i < 0 or i >= fence_segments.size():
+		return false
+	return bool((fence_segments[i] as Dictionary)["alive"])
+
+
+func fence_segment_pos(i: int) -> Vector3:
+	return (fence_segments[i] as Dictionary)["pos"]
+
+
+func damage_fence_segment(i: int, dmg: float) -> void:
+	var seg: Dictionary = fence_segments[i]
+	seg["hp"] = float(seg["hp"]) - dmg
+	var frac := clampf(float(seg["hp"]) / float(seg["max_hp"]), 0.0, 1.0)
+	var mat: StandardMaterial3D = seg["mat"]
+	mat.albedo_color = Color(0.32 * frac + 0.05, 0.22 * frac + 0.03, 0.13 * frac + 0.02)
+	if float(seg["hp"]) <= 0.0 and bool(seg["alive"]):
+		seg["alive"] = false
+		var mesh: MeshInstance3D = seg["mesh"]
+		for c in mesh.get_children():
+			if c is StaticBody3D:
+				# Godot 4.7 removed CollisionObject3D.disabled; a zeroed
+				# layer/mask is how a body leaves physics now.
+				(c as StaticBody3D).set_deferred("collision_layer", 0)
+				(c as StaticBody3D).set_deferred("collision_mask", 0)
+		var tw := create_tween()
+		tw.tween_property(mesh, "rotation:x", -1.1, 0.5)
+		tw.parallel().tween_property(mesh, "position:y", 0.3, 0.5)
+		AudioGen.play_fence_break(self)
+		_show_banner("THE FENCE IS BREAKING!")
+
+
+# ---------------------------------------------------------------- waves
+
+func _start_breather(seconds: float, banner_text: String) -> void:
+	state = "breather"
+	_breather_t = seconds
+	_show_banner(banner_text)
+	_show_panel(_breather_panel)
+	_update_breather_text()
+	_autosave_run()
+
+
+func _update_breather_text() -> void:
+	_breather_text.text = "WAVE %d INCOMING IN %d..." % [wave, int(ceil(_breather_t))]
+
+
+func start_wave(n: int) -> void:
+	wave = n
+	state = "wave"
+	_hide_panel(_breather_panel)
+	spawn_queue = int((4 + n * 2) * float(level["count_mul"]))
+	spawn_interval = maxf(0.4, 1.2 - n * 0.05)
+	_spawn_t = 0.5
+	if upgrade_level("mines") > 0:
+		_build_mines()
+	_show_banner("WAVE %d" % n)
+	if Boss.is_boss_wave(n, String(level["layout"])):
+		_spawn_boss()
+	AudioGen.play_horn(self)
+	_autosave_run()
+	_update_hud_all()
+
+
+func _spawn_boss() -> void:
+	if boss != null and boss.is_alive():
+		return
+	var b := Boss.new()
+	b.game = self
+	b.position = _spawn_point()
+	b.setup(Boss.appearance_for(wave))
+	add_child(b)
+	b.died.connect(_on_boss_died)
+	boss = b
+	_show_banner("GORETHAX HAS RISEN")
+	_boss_box.visible = true
+	_update_hud_all()
+
+
+func _on_boss_died(b: Boss) -> void:
+	if boss == b:
+		boss = null
+	kills += 1
+	score += b.score_value
+	score += 100 * wave  # Wave-clear-style bonus for felling the boss.
+	for i in range(b.token_drop):
+		var off := Vector3(_rng.randf_range(-1.5, 1.5), 0, _rng.randf_range(-1.5, 1.5))
+		spawn_token(b.global_position + off, 1)
+	_boss_box.visible = false
+	_show_banner("GORETHAX SLAIN!  +50 TOKENS")
+	_update_hud_all()
+
+
+func _spawn_point() -> Vector3:
+	var layout: String = level["layout"]
+	if layout == "interior":
+		return Vector3(_rng.randf_range(-1.5, 1.5), 0, arena_half - 0.6)
+	var ang := _rng.randf() * TAU
+	var r := arena_half + _rng.randf_range(6.0, 10.0)
+	return Vector3(cos(ang) * r, 0, sin(ang) * r)
+
+
+func spawn_zombie_at(pos: Vector3) -> Zombie:
+	var z := Zombie.new()
+	z.game = self
+	z.position = pos
+	var hp := (50.0 + (wave - 1) * 12.0) * float(level["hp_mul"])
+	var sp := minf(1.7 + (wave - 1) * 0.12, 3.4) * float(level["speed_mul"])
+	var dmg := 8.0 + wave
+	var tokens := 1 + (1 if wave >= 4 else 0)
+	z.setup(hp, sp, dmg, 100, tokens)
+	add_child(z)
+	z.died.connect(_on_zombie_died)
+	zombies.append(z)
+	return z
+
+
+func _wave_cleared() -> void:
+	score += 100 * wave
+	if wave >= int(level["target_waves"]):
+		_level_complete()
+		return
+	wave += 1
+	AudioGen.play_pickup(self)
+	_start_breather(10.0, "WAVE %d CLEARED!" % (wave - 1))
+
+
+func _level_complete() -> void:
+	state = "complete"
+	var stars := Levels.stars_for(player.health / player.max_health)
+	var key := str(level_index)
+	var best: Dictionary = save_data["best"]
+	var prev: Dictionary = best.get(key, {"wave": 0, "score": 0, "stars": 0})
+	best[key] = {
+		"wave": int(level["target_waves"]),
+		"score": maxi(int(prev.get("score", 0)), score),
+		"stars": maxi(int(prev.get("stars", 0)), stars),
+	}
+	save_data["unlocked"] = maxi(int(save_data["unlocked"]), mini(level_index + 1, Levels.count() - 1))
+	save_data["run"] = null
+	GameSave.write_save(save_data)
+	_complete_stats.text = "LEVEL COMPLETE!\n%s\n\nStars: %d / 3\nScore: %d   Kills: %d\n\nNext level unlocked!" % [
+		String(level["name"]), stars, score, kills]
+	_next_btn.text = "REPLAY LEVEL" if level_index >= Levels.count() - 1 else "NEXT LEVEL"
+	_show_panel(_complete_panel)
+	_set_mouse_captured(false)
+	get_tree().paused = true
+	AudioGen.play_horn(self)
+
+
+# ---------------------------------------------------------------- combat
+
+func fire_shot(shooter: Player, origin: Vector3, dir: Vector3, weapon: Dictionary) -> void:
+	var pellets := int(weapon["pellets"])
+	var spread := float(weapon["spread"])
+	var range_m := float(weapon["range"])
+	var damage := float(weapon["damage"])
+	var up := Vector3.UP
+	var right := dir.cross(up)
+	if right.length() < 0.01:
+		right = Vector3.RIGHT
+	right = right.normalized()
+	var up2 := right.cross(dir).normalized()
+	for p in range(pellets):
+		var pdir: Vector3 = dir
+		if pellets > 1 or spread > 0.001:
+			pdir = (dir + right * _rng.randf_range(-spread, spread)
+				+ up2 * _rng.randf_range(-spread, spread)).normalized()
+		_hit_scan(origin, pdir, range_m, damage)
+
+
+func _hit_scan(origin: Vector3, dir: Vector3, range_m: float, damage: float) -> void:
+	var best: Zombie = null
+	var best_dist := range_m
+	var best_head := false
+	var best_point := Vector3.ZERO
+	for z in zombies:
+		if not (z as Zombie).is_alive():
+			continue
+		var center: Vector3 = (z as Zombie).global_position + Vector3(0, 1.0, 0)
+		var to_z: Vector3 = center - origin
+		var along := to_z.dot(dir)
+		if along <= 0.0 or along > best_dist:
+			continue
+		var closest: Vector3 = origin + dir * along
+		var perp := (center - closest).length()
+		if perp < 0.9:
+			best = z
+			best_dist = along
+			best_point = closest
+			var hh := (z as Zombie).head_height()
+			best_head = closest.y >= hh - 0.35 and closest.y <= hh + 0.25
+	# The boss is a tall vertical bulk: a sphere around its chest, with a
+	# headshot band at its crown. Zombies use the narrow center-line test.
+	var best_boss: Boss = null
+	var best_boss_dist := range_m
+	var best_boss_head := false
+	var best_boss_point := Vector3.ZERO
+	if boss != null and boss.is_alive():
+		var center_b: Vector3 = boss.global_position + Vector3(0, 1.1 * boss.scale.y, 0)
+		var to_b: Vector3 = center_b - origin
+		var along_b := to_b.dot(dir)
+		if along_b > 0.0 and along_b <= best_boss_dist:
+			var closest_b: Vector3 = origin + dir * along_b
+			if (center_b - closest_b).length() < 1.3 * boss.scale.y:
+				best_boss = boss
+				best_boss_dist = along_b
+				best_boss_point = closest_b
+				best_boss_head = closest_b.y >= boss.head_height() - 0.5
+	if best_boss != null and (best == null or best_boss_dist < best_dist):
+		var died_boss: bool = best_boss.take_damage(damage, best_boss_head)
+		AudioGen.play_hit(self)
+		_spawn_hit_spark(best_boss_point)
+		if died_boss:
+			pass  # Score/tokens handled in _on_boss_died via signal.
+		return
+	if best != null:
+		var died_now: bool = best.take_damage(damage, best_head)
+		AudioGen.play_hit(self)
+		_spawn_hit_spark(best_point)
+		if died_now:
+			pass  # Score/tokens handled in _on_zombie_died via signal.
+
+
+func _spawn_hit_spark(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = int(10 * GameOptions.particle_scale())
+	p.lifetime = 0.35
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 60.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 5.0
+	p.gravity = Vector3(0, -9, 0)
+	p.scale_amount_min = 0.05
+	p.scale_amount_max = 0.12
+	p.color = Color(0.6, 0.1, 0.05)
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	var t := get_tree().create_timer(1.0)
+	t.timeout.connect(p.queue_free)
+
+
+func _on_zombie_died(z: Zombie) -> void:
+	zombies.erase(z)
+	kills += 1
+	score += z.score_value
+	if z.token_min > 0:
+		var n := _rng.randi_range(z.token_min, z.token_max)
+		for i in range(n):
+			var off := Vector3(_rng.randf_range(-0.8, 0.8), 0, _rng.randf_range(-0.8, 0.8))
+			spawn_token(z.global_position + off, 1)
+	_update_hud_all()
+
+
+func spawn_token(pos: Vector3, value: int) -> void:
+	var t := Token.new()
+	t.game = self
+	t.value = value
+	t.position = Vector3(pos.x, 0.4, pos.z)
+	add_child(t)
+	t.collected.connect(_on_token_collected)
+
+
+func _on_token_collected(t: Token) -> void:
+	save_data["tokens"] = int(save_data["tokens"]) + t.value
+	GameSave.write_save(save_data)
+	_update_hud_all()
+
+
+# ---------------------------------------------------------------- upgrades & shop
+
+func buy_upgrade(id: String) -> bool:
+	var item: Dictionary = {}
+	for it in ShopPanel.SHOP:
+		if it["id"] == id:
+			item = it
+			break
+	if item.is_empty():
+		return false
+	var lvl := upgrade_level(id)
+	if lvl >= int(item["max"]):
+		return false
+	var cost := int(float(item["base"]) * pow(float(item["mult"]), lvl))
+	if int(save_data["tokens"]) < cost:
+		return false
+	save_data["tokens"] = int(save_data["tokens"]) - cost
+	(save_data["upgrades"] as Dictionary)[id] = lvl + 1
+	GameSave.write_save(save_data)
+	apply_upgrade(id)
+	return true
+
+
+func buy_avatar(kind: String, idx: int) -> bool:
+	var av: Dictionary = save_data["avatar"]
+	var costs: Array = ShopPanel.OUTFIT_COSTS if kind == "outfit" else ShopPanel.HAT_COSTS
+	var owned_key := "outfits_owned" if kind == "outfit" else "hats_owned"
+	var owned: Array = av[owned_key]
+	if not (idx in owned):
+		var cost: int = costs[idx]
+		if int(save_data["tokens"]) < cost:
+			return false
+		save_data["tokens"] = int(save_data["tokens"]) - cost
+		owned.append(idx)
+	av[kind] = idx
+	GameSave.write_save(save_data)
+	player.apply_avatar(int(av["outfit"]), int(av["hat"]))
+	return true
+
+
+func apply_upgrade(id: String) -> void:
+	match id:
+		"health", "speed", "regen":
+			_apply_player_stats()
+		"pistol_damage", "pistol_rate", "pistol_mag", "pistol_reload", "shotgun_unlock", "shotgun_damage", "shotgun_rate", "shotgun_mag", "shotgun_reload", "smg_unlock", "smg_damage", "smg_rate", "smg_mag", "smg_reload", "rifle_unlock", "rifle_damage", "rifle_rate", "rifle_mag", "rifle_reload":
+			player.rebuild_weapons()
+		"turret":
+			_build_turret()
+		"electric":
+			_build_electric()
+		"mines":
+			_build_mines()
+		"repair":
+			_repair_fence()
+		"fence":
+			for seg in fence_segments:
+				var s: Dictionary = seg
+				if bool(s["alive"]):
+					s["max_hp"] = float(s["max_hp"]) + 60.0
+					s["hp"] = float(s["hp"]) + 60.0
+		"spikes":
+			_build_spikes()
+		"porch":
+			_apply_porch()
+		"barbed":
+			pass  # Zombies read the level live while chewing the fence.
+
+
+# ---------------------------------------------------------------- save / run
+
+func _autosave_run() -> void:
+	if state == "over" or state == "complete":
+		return
+	save_data["run"] = {
+		"level": level_index, "wave": wave, "score": score, "kills": kills,
+		"health": player.health if player != null else 100.0,
+		"weapon_index": player.weapon_index if player != null else 0,
+	}
+	GameSave.write_save(save_data)
+
+
+func _clear_run() -> void:
+	save_data["run"] = null
+	GameSave.write_save(save_data)
+
+
+func on_player_damaged() -> void:
+	_flash_damage()
+	if bool(GameOptions.getv("vibration", true)):
+		Input.vibrate_handheld(90)
+
+
+func _on_player_died() -> void:
+	state = "over"
+	_clear_run()
+	_over_stats.text = "YOU DIED\n\n%s — Wave %d\nScore: %d   Kills: %d   Tokens: %d" % [
+		String(level["name"]), wave, score, kills, int(save_data["tokens"])]
+	_show_panel(_over_panel)
+	_set_mouse_captured(false)
+	get_tree().paused = true
+
+
+# ---------------------------------------------------------------- HUD
+
+func _style(bg: Color, border: Color, radius: int = 12, border_w: int = 2) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(border_w)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	return s
+
+
+func _ignore(c: Control) -> Control:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+func _hlabel(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _hbutton(text: String, size: int) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_color_override("font_color", Color("e8f5d8"))
+	b.add_theme_stylebox_override("normal", _style(Color("16210f"), Color("7ac74f")))
+	b.add_theme_stylebox_override("hover", _style(Color("1e2d14"), Color("39ff6a")))
+	b.add_theme_stylebox_override("pressed", _style(Color("0f2a12"), Color("39ff6a")))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+
+func _build_hud() -> void:
+	hud = CanvasLayer.new()
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	hud.layer = 10
+	add_child(hud)
+	var keys := PauseKeys.new()
+	keys.game = self
+	hud.add_child(keys)
+	# Damage flash.
+	_flash = ColorRect.new()
+	_flash.color = Color(0.8, 0.05, 0.05, 0.0)
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_flash)
+	# Crosshair.
+	_crosshair = Control.new()
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ch := ColorRect.new()
+	ch.color = Color(0.9, 1.0, 0.85, 0.9)
+	ch.size = Vector2(18, 3)
+	ch.position = Vector2(-9, -1.5)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair.add_child(ch)
+	var cv := ColorRect.new()
+	cv.color = Color(0.9, 1.0, 0.85, 0.9)
+	cv.size = Vector2(3, 18)
+	cv.position = Vector2(-1.5, -9)
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair.add_child(cv)
+	hud.add_child(_crosshair)
+	# Top-left status.
+	var tl := VBoxContainer.new()
+	tl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tl.position = Vector2(16, 12)
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(tl)
+	_wave_label = _hlabel("WAVE 1", 30, Color("39ff6a"))
+	tl.add_child(_wave_label)
+	_left_label = _hlabel("ZOMBIES: 0", 22, Color("e8f5d8"))
+	tl.add_child(_left_label)
+	_score_label = _hlabel("SCORE 0   KILLS 0", 22, Color("e8f5d8"))
+	tl.add_child(_score_label)
+	# Top-right: tokens, view, pause.
+	var tr := HBoxContainer.new()
+	tr.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tr.position = Vector2(-16, 12)
+	tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tr.add_theme_constant_override("separation", 10)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(tr)
+	_tokens_label = _hlabel("TOKENS 0", 26, Color(1.0, 0.78, 0.15))
+	tr.add_child(_tokens_label)
+	_view_btn = _hbutton("VIEW: 1ST", 20)
+	_view_btn.custom_minimum_size = Vector2(150, 48)
+	_view_btn.pressed.connect(cycle_view)
+	tr.add_child(_view_btn)
+	_pause_btn = _hbutton("II", 22)
+	_pause_btn.custom_minimum_size = Vector2(64, 48)
+	_pause_btn.pressed.connect(toggle_pause)
+	tr.add_child(_pause_btn)
+	# Bottom-left: health.
+	var bl := VBoxContainer.new()
+	bl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bl.position = Vector2(16, -84)
+	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(bl)
+	_health_text = _hlabel("HEALTH 100", 22, Color("e8f5d8"))
+	bl.add_child(_health_text)
+	_health_bar = ProgressBar.new()
+	_health_bar.min_value = 0
+	_health_bar.max_value = 100
+	_health_bar.value = 100
+	_health_bar.custom_minimum_size = Vector2(340, 26)
+	_health_bar.show_percentage = false
+	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_health_bar.add_theme_stylebox_override("background", _style(Color(0.08, 0.08, 0.08), Color("3a4a33"), 6, 1))
+	_health_bar.add_theme_stylebox_override("fill", _style(Color("39c94f"), Color("39c94f"), 6, 0))
+	bl.add_child(_health_bar)
+	# Bottom-right: weapon + ammo.
+	var br := VBoxContainer.new()
+	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	br.position = Vector2(-16, -84)
+	br.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	br.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(br)
+	_weapon_label = _hlabel("PISTOL", 22, Color("9db38a"))
+	_weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	br.add_child(_weapon_label)
+	_ammo_label = _hlabel("12 / 12", 34, Color("e8f5d8"))
+	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	br.add_child(_ammo_label)
+	# Wave banner.
+	_banner = _hlabel("", 56, Color("39ff6a"))
+	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner.position = Vector2(0, 90)
+	_banner.size = Vector2(1280, 80)
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.modulate.a = 0.0
+	hud.add_child(_banner)
+	# Boss health bar, top-center, hidden until Gorethax rises.
+	_boss_box = VBoxContainer.new()
+	_boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_boss_box.position = Vector2(-300, 8)
+	_boss_box.custom_minimum_size = Vector2(600, 60)
+	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_box.visible = false
+	hud.add_child(_boss_box)
+	_boss_label = _hlabel("GORETHAX", 26, Color("ff5040"))
+	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_box.add_child(_boss_label)
+	_boss_bar = ProgressBar.new()
+	_boss_bar.min_value = 0
+	_boss_bar.max_value = 2000
+	_boss_bar.value = 2000
+	_boss_bar.custom_minimum_size = Vector2(600, 24)
+	_boss_bar.show_percentage = false
+	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar.add_theme_stylebox_override("background", _style(Color(0.08, 0.02, 0.02), Color("5a2a2a"), 6, 1))
+	_boss_bar.add_theme_stylebox_override("fill", _style(Color("c02020"), Color("c02020"), 6, 0))
+	_boss_box.add_child(_boss_bar)
+	# Touch controls.
+	_joy_base = Panel.new()
+	_joy_base.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.35), 75, 2))
+	_joy_base.size = Vector2(150, 150)
+	_joy_base.visible = false
+	_joy_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_joy_base)
+	_joy_knob = Panel.new()
+	_joy_knob.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.25), Color(1, 1, 1, 0.6), 32, 2))
+	_joy_knob.size = Vector2(64, 64)
+	_joy_knob.visible = false
+	_joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_joy_knob)
+	_fire_btn = _hbutton("FIRE", 24)
+	_fire_btn.custom_minimum_size = Vector2(120, 120)
+	_fire_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_fire_btn.position = Vector2(-140, -260)
+	_fire_btn.button_down.connect(func() -> void: _fire_held = true)
+	_fire_btn.button_up.connect(func() -> void: _fire_held = false)
+	_fire_btn.visible = touch_mode
+	hud.add_child(_fire_btn)
+	_reload_btn = _hbutton("RELOAD", 18)
+	_reload_btn.custom_minimum_size = Vector2(110, 56)
+	_reload_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_reload_btn.position = Vector2(-140, -330)
+	_reload_btn.pressed.connect(func() -> void: player.start_reload())
+	_reload_btn.visible = touch_mode
+	hud.add_child(_reload_btn)
+	_jump_btn = _hbutton("JUMP", 18)
+	_jump_btn.custom_minimum_size = Vector2(110, 56)
+	_jump_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_jump_btn.position = Vector2(-270, -260)
+	_jump_btn.pressed.connect(func() -> void:
+		if player.is_on_floor():
+			player.velocity.y = Player.JUMP_VELOCITY
+	)
+	_jump_btn.visible = touch_mode
+	hud.add_child(_jump_btn)
+	_weapon_btn = _hbutton("WPN", 18)
+	_weapon_btn.custom_minimum_size = Vector2(110, 56)
+	_weapon_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_weapon_btn.position = Vector2(-270, -330)
+	_weapon_btn.pressed.connect(func() -> void:
+		if player.weapons.size() > 1:
+			player.switch_weapon((player.weapon_index + 1) % player.weapons.size())
+	)
+	_weapon_btn.visible = touch_mode
+	hud.add_child(_weapon_btn)
+	_build_breather_panel()
+	_build_pause_panel()
+	_build_over_panel()
+	_build_complete_panel()
+	_shop = ShopPanel.new()
+	_shop.game = self
+	_shop.visible = false
+	_shop.closed.connect(_close_shop)
+	hud.add_child(_shop)
+	_options = OptionsPanel.new()
+	_options.visible = false
+	_options.closed.connect(func() -> void:
+		_options.visible = false
+		_options_open = false
+		if get_tree().paused:
+			_pause_panel.visible = true
+	)
+	hud.add_child(_options)
+
+
+func _panel_center(min_size: Vector2) -> PanelContainer:
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p := PanelContainer.new()
+	p.custom_minimum_size = min_size
+	p.add_theme_stylebox_override("panel", _style(Color("16210f"), Color("7ac74f"), 14, 2))
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(p)
+	hud.add_child(dim)
+	hud.add_child(center)
+	p.visible = false
+	dim.visible = false
+	p.set_meta("dim", dim)
+	return p
+
+
+func _show_panel(p: PanelContainer) -> void:
+	p.visible = true
+	(p.get_meta("dim") as ColorRect).visible = true
+
+
+func _hide_panel(p: PanelContainer) -> void:
+	p.visible = false
+	(p.get_meta("dim") as ColorRect).visible = false
+
+
+func _build_breather_panel() -> void:
+	_breather_panel = _panel_center(Vector2(560, 260))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	_breather_panel.add_child(vb)
+	_breather_text = _hlabel("WAVE 1 INCOMING IN 5...", 28, Color("39ff6a"))
+	_breather_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_breather_text)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var shop_btn := _hbutton("SPEND TOKENS", 22)
+	shop_btn.custom_minimum_size = Vector2(230, 60)
+	shop_btn.pressed.connect(func() -> void: open_shop("breather"))
+	row.add_child(shop_btn)
+	var go_btn := _hbutton("START NOW", 22)
+	go_btn.custom_minimum_size = Vector2(200, 60)
+	go_btn.pressed.connect(func() -> void: _breather_t = 0.01)
+	row.add_child(go_btn)
+	vb.add_child(row)
+
+
+func _build_pause_panel() -> void:
+	_pause_panel = _panel_center(Vector2(480, 420))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	_pause_panel.add_child(vb)
+	var t := _hlabel("PAUSED", 40, Color("39ff6a"))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	var resume_btn := _hbutton("RESUME", 24)
+	resume_btn.custom_minimum_size = Vector2(320, 60)
+	resume_btn.pressed.connect(resume_game)
+	vb.add_child(resume_btn)
+	var shop_btn := _hbutton("SPEND TOKENS", 24)
+	shop_btn.custom_minimum_size = Vector2(320, 60)
+	shop_btn.pressed.connect(func() -> void: open_shop("pause"))
+	vb.add_child(shop_btn)
+	var opt_btn := _hbutton("OPTIONS", 24)
+	opt_btn.custom_minimum_size = Vector2(320, 60)
+	opt_btn.pressed.connect(func() -> void:
+		_hide_panel(_pause_panel)
+		_options.visible = true
+		_options_open = true
+	)
+	vb.add_child(opt_btn)
+	var quit_btn := _hbutton("QUIT TO TITLE", 24)
+	quit_btn.custom_minimum_size = Vector2(320, 60)
+	quit_btn.pressed.connect(_quit_to_title)
+	vb.add_child(quit_btn)
+
+
+func _build_over_panel() -> void:
+	_over_panel = _panel_center(Vector2(560, 360))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	_over_panel.add_child(vb)
+	var t := _hlabel("YOU DIED", 48, Color("ff5555"))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	_over_stats = _hlabel("", 24, Color("e8f5d8"))
+	_over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_over_stats)
+	var again_btn := _hbutton("PLAY AGAIN", 24)
+	again_btn.custom_minimum_size = Vector2(320, 60)
+	again_btn.pressed.connect(_play_again)
+	vb.add_child(again_btn)
+	var title_btn := _hbutton("TITLE SCREEN", 24)
+	title_btn.custom_minimum_size = Vector2(320, 60)
+	title_btn.pressed.connect(_quit_to_title)
+	vb.add_child(title_btn)
+
+
+func _build_complete_panel() -> void:
+	_complete_panel = _panel_center(Vector2(560, 400))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	_complete_panel.add_child(vb)
+	var t := _hlabel("LEVEL COMPLETE!", 44, Color("39ff6a"))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	_complete_stats = _hlabel("", 24, Color("e8f5d8"))
+	_complete_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_complete_stats)
+	var next_btn := _hbutton("NEXT LEVEL", 24)
+	_next_btn = next_btn
+	next_btn.custom_minimum_size = Vector2(320, 60)
+	next_btn.pressed.connect(_next_level)
+	vb.add_child(next_btn)
+	var map_btn := _hbutton("WORLD MAP", 24)
+	map_btn.custom_minimum_size = Vector2(320, 60)
+	map_btn.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://world_map.tscn")
+	)
+	vb.add_child(map_btn)
+	var title_btn := _hbutton("TITLE SCREEN", 24)
+	title_btn.custom_minimum_size = Vector2(320, 60)
+	title_btn.pressed.connect(_quit_to_title)
+	vb.add_child(title_btn)
+
+
+func _show_banner(text: String) -> void:
+	_banner.text = text
+	_banner.modulate.a = 1.0
+	_banner_t = 2.4
+
+
+func _flash_damage() -> void:
+	_flash.color.a = 0.4
+	var tw := create_tween()
+	tw.tween_property(_flash, "color:a", 0.0, 0.5)
+
+
+func _update_hud_all() -> void:
+	_wave_label.text = "WAVE %d / %d" % [wave, int(level["target_waves"])]
+	_left_label.text = "ZOMBIES: %d" % (spawn_queue + zombies.size())
+	_score_label.text = "SCORE %d   KILLS %d" % [score, kills]
+	_tokens_label.text = "TOKENS %d" % int(save_data["tokens"])
+	if _boss_bar != null and boss != null and boss.is_alive():
+		_boss_bar.max_value = boss.max_hp
+		_boss_bar.value = boss.hp
+	_on_health_changed(player.health, player.max_health)
+
+
+func _on_health_changed(hp: float, max_hp: float) -> void:
+	if _health_bar == null:
+		return
+	_health_bar.max_value = max_hp
+	_health_bar.value = hp
+	_health_text.text = "HEALTH %d / %d" % [int(ceil(hp)), int(max_hp)]
+	var frac := clampf(hp / max_hp, 0.0, 1.0)
+	var col := Color("39c94f") if frac > 0.5 else (Color("e8b93a") if frac > 0.25 else Color("e03a2f"))
+	(_health_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = col
+
+
+func _on_ammo_changed(mag: int, mag_size: int, weapon_name: String) -> void:
+	if _ammo_label == null:
+		return
+	_weapon_label.text = weapon_name.to_upper()
+	_ammo_label.text = "%d / %d" % [mag, mag_size]
+
+
+# ---------------------------------------------------------------- view / pause / flow
+
+func cycle_view() -> void:
+	if player == null or state == "over" or state == "complete":
+		return
+	var mode := (player.view_mode + 1) % 3
+	player.set_view_mode(mode)
+	_view_btn.text = ["VIEW: 1ST", "VIEW: 3RD", "VIEW: 2D"][mode]
+	_crosshair.visible = mode != 2
+	AudioGen.play_click(self)
+
+
+func toggle_pause() -> void:
+	if state == "over" or state == "complete":
+		return
+	if _shop_open or _options_open:
+		return
+	if get_tree().paused:
+		resume_game()
+	else:
+		get_tree().paused = true
+		_show_panel(_pause_panel)
+		_set_mouse_captured(false)
+
+
+func resume_game() -> void:
+	get_tree().paused = false
+	_hide_panel(_pause_panel)
+	_options.visible = false
+	_options_open = false
+	_shop.visible = false
+	_shop_open = false
+	_set_mouse_captured(true)
+
+
+func open_shop(from: String) -> void:
+	_shop_open = true
+	_shop.set_meta("return", from)
+	if from == "breather":
+		_hide_panel(_breather_panel)
+	elif from == "pause":
+		_hide_panel(_pause_panel)
+	get_tree().paused = true
+	_shop.visible = true
+	_shop._set_tab("stats")
+	_set_mouse_captured(false)
+
+
+func _close_shop() -> void:
+	_shop.visible = false
+	_shop_open = false
+	var ret: String = _shop.get_meta("return", "breather")
+	if ret == "pause":
+		_show_panel(_pause_panel)
+	else:
+		get_tree().paused = false
+		_show_panel(_breather_panel)
+		_set_mouse_captured(true)
+
+
+func _quit_to_title() -> void:
+	get_tree().paused = false
+	_autosave_run()
+	get_tree().change_scene_to_file("res://main.tscn")
+
+
+func _play_again() -> void:
+	get_tree().paused = false
+	GameSave.launch_level = level_index
+	GameSave.launch_run = {}
+	get_tree().reload_current_scene()
+
+
+func _next_level() -> void:
+	get_tree().paused = false
+	GameSave.launch_level = mini(level_index + 1, Levels.count() - 1)
+	GameSave.launch_run = {}
+	get_tree().change_scene_to_file("res://game.tscn")
+
+
+func _set_mouse_captured(capture: bool) -> void:
+	if touch_mode:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
+
+
+# ---------------------------------------------------------------- input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	if event is InputEventMouseMotion and not touch_mode:
+		var mm := event as InputEventMouseMotion
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and player.view_mode != 2:
+			player.apply_look(mm.relative.x, mm.relative.y)
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			_mouse_fire = mb.pressed
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		if st.pressed:
+			if st.position.x < vp.x * 0.45 and _joy_id == -1:
+				_joy_id = st.index
+				_joy_origin = st.position
+				_joy_vec = Vector2.ZERO
+				_joy_base.position = st.position - Vector2(75, 75)
+				_joy_base.visible = true
+				_joy_knob.position = st.position - Vector2(32, 32)
+				_joy_knob.visible = true
+			elif _look_id == -1:
+				_look_id = st.index
+				_look_last = st.position
+				if player.view_mode == 2:
+					_aim_dragging = true
+					_set_aim_from_screen(st.position)
+		else:
+			if st.index == _joy_id:
+				_joy_id = -1
+				_joy_vec = Vector2.ZERO
+				_joy_base.visible = false
+				_joy_knob.visible = false
+			elif st.index == _look_id:
+				_look_id = -1
+				_aim_dragging = false
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _joy_id:
+			var v: Vector2 = sd.position - _joy_origin
+			if v.length() > 60.0:
+				v = v.normalized() * 60.0
+			_joy_vec = v / 60.0
+			_joy_knob.position = _joy_origin + v - Vector2(32, 32)
+		elif sd.index == _look_id:
+			if player.view_mode == 2:
+				_set_aim_from_screen(sd.position)
+			else:
+				player.apply_look(sd.relative.x * 2.4, sd.relative.y * 2.4)
+
+
+func _set_aim_from_screen(screen_pos: Vector2) -> void:
+	var cam := player.camera
+	var origin := cam.project_ray_origin(screen_pos)
+	var dir := cam.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.001:
+		return
+	var t := -origin.y / dir.y
+	if t <= 0.0:
+		return
+	player.set_aim_world(origin + dir * t)
+
+
+# ---------------------------------------------------------------- main loop
+
+func _process(delta: float) -> void:
+	if _banner_t > 0.0:
+		_banner_t -= delta
+		if _banner_t < 1.0:
+			_banner.modulate.a = clampf(_banner_t, 0.0, 1.0)
+	# Brightness slider applies live, even from the pause menu.
+	var b := GameOptions.brightness()
+	if _env != null and b != _last_brightness:
+		_last_brightness = b
+		_apply_brightness()
+	if get_tree().paused:
+		return
+	if player == null or state == "over" or state == "complete":
+		return
+	# Desktop top-down aim follows the mouse.
+	if player.view_mode == 2 and not touch_mode:
+		_set_aim_from_screen(get_viewport().get_mouse_position())
+	# Firing intent — only during a wave.
+	if touch_mode:
+		player.want_fire = (_fire_held or _aim_dragging) and state == "wave"
+	else:
+		player.want_fire = _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and state == "wave"
+	# Turrets fight on their own during a wave.
+	if state == "wave" and not _turrets.is_empty():
+		_fire_turrets(delta)
+	player.touch_move = _joy_vec
+	# Keys.
+	if Input.is_action_just_pressed("reload"):
+		player.start_reload()
+	if Input.is_action_just_pressed("weapon_1"):
+		player.switch_weapon(0)
+	if Input.is_action_just_pressed("weapon_2"):
+		player.switch_weapon(1)
+	if Input.is_action_just_pressed("weapon_3"):
+		player.switch_weapon(2)
+	if Input.is_action_just_pressed("weapon_4"):
+		player.switch_weapon(3)
+	if Input.is_action_just_pressed("view_toggle"):
+		cycle_view()
+	# Breather countdown.
+	if state == "breather":
+		_breather_t -= delta
+		_update_breather_text()
+		if _breather_t <= 0.0:
+			start_wave(wave)
+		return
+	if state != "wave":
+		return
+	# Spawning.
+	if spawn_queue > 0:
+		_spawn_t -= delta
+		var cap := mini(12 + wave, 30)
+		if _spawn_t <= 0.0 and zombies.size() < cap:
+			_spawn_t = spawn_interval
+			spawn_queue -= 1
+			spawn_zombie_at(_spawn_point())
+			_update_hud_all()
+	# Wave clear: no zombies left to spawn, none alive, and no live boss.
+	if spawn_queue == 0 and zombies.is_empty() and (boss == null or not boss.is_alive()):
+		_wave_cleared()
+		return
+	_update_hud_all()

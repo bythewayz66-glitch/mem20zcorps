@@ -1,0 +1,16 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS: tire-pile.glb loads as PackedScene
+PASS: tire-pile.glb instantiates
+PASS: tire GLB has 3 meshes (got 3)
+PASS: tire GLB has 1728 triangles (got 1728)
+PASS: tire pile width ~0.76 (got 0.82)
+PASS: tire pile height ~0.8 (got 0.80)
+PASS: game.tscn loads
+PASS: at least 1 Kilnz tire pile in the game scene (got 2)
+PASS: at least 1 invisible collision anchor (got 2)
+PASS: anchors match piles (2 vs 2)
+PASS: no Kilnz default cameras left in tire piles (got 0)
+TIRE TEST: 0 failure(s)
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
