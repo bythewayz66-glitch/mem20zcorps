@@ -55,7 +55,13 @@ var _roam_exit_armed := false
 var _groan_t := 5.0
 var _flicker_lights: Array = []
 var _npcs: Array = []
+var _cops: Array = []  # v1.12.0: police officers (separate from the 10 NPCs)
 var _traffic: Array = []
+var _clouds: Array = []  # v1.12.0: drifting cloud puffs, town only
+var _sun_energy := 1.2  # v1.12.0: MST day/night overrides this
+var _ambient_energy := 1.0
+var _asphalt_tex: Texture2D = null
+var _concrete_tex: Texture2D = null
 var _power_cds := {}
 var _cutscene_t := 0.0
 
@@ -207,15 +213,31 @@ func _fog_density() -> float:
 ## light in the scene: sky ambient, red moon, tonemap exposure, fog, and
 ## all porch / yard lights. Called on build, on porch upgrades, and live
 ## from _process whenever the slider moves.
+# v1.12.0: the town runs on real Mountain Standard Time (UTC-7;
+# December is MST, no DST). Pure functions so headless tests can pin them.
+static func mst_hour(unix: int) -> int:
+	var h := int(unix / 3600) % 24 - 7
+	return (h + 24) % 24
+
+
+static func daylight(hour: int) -> String:
+	# Day 06:00-18:00, dusk/dawn 05:00-06:00 and 18:00-20:00, else night.
+	if hour >= 6 and hour < 18:
+		return "day"
+	if hour == 5 or hour == 18 or hour == 19:
+		return "dusk"
+	return "night"
+
+
 func _apply_brightness() -> void:
 	if _env == null:
 		return
 	var b := GameOptions.brightness()
-	_env.ambient_light_energy = 1.0 * b
+	_env.ambient_light_energy = _ambient_energy * b
 	_env.tonemap_exposure = 0.85 + 0.3 * b
 	_env.fog_density = _fog_density()
 	if _moon != null:
-		_moon.light_energy = 1.2 * b
+		_moon.light_energy = _sun_energy * b
 	_apply_porch()
 
 
@@ -224,22 +246,46 @@ func _build_environment() -> void:
 	_env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = level["sky_top"]
-	sm.sky_horizon_color = level["sky_horizon"]
+	# v1.12.0: town day/night follows real MST. The level palette is the
+	# night palette; day/dusk override it from the system clock.
+	var sky_top: Color = level["sky_top"]
+	var sky_horizon: Color = level["sky_horizon"]
+	var moon_col: Color = level["moon"]
+	var fog_col: Color = level["fog"]
+	_sun_energy = 1.2
+	_ambient_energy = 1.0
+	if String(level["layout"]) == "town":
+		var mode := daylight(mst_hour(int(Time.get_unix_time_from_system())))
+		if mode == "day":
+			sky_top = Color(0.35, 0.55, 0.85)
+			sky_horizon = Color(0.75, 0.85, 0.95)
+			moon_col = Color(1.0, 0.9, 0.75)
+			fog_col = Color(0.55, 0.60, 0.65)
+			_sun_energy = 2.0
+			_ambient_energy = 1.6
+		elif mode == "dusk":
+			sky_top = Color(0.15, 0.12, 0.25)
+			sky_horizon = Color(0.90, 0.45, 0.20)
+			moon_col = Color(0.90, 0.60, 0.40)
+			fog_col = Color(0.25, 0.18, 0.15)
+			_sun_energy = 1.5
+			_ambient_energy = 1.2
+	sm.sky_top_color = sky_top
+	sm.sky_horizon_color = sky_horizon
 	sm.ground_bottom_color = Color(0.02, 0.02, 0.02)
-	sm.ground_horizon_color = level["sky_horizon"]
+	sm.ground_horizon_color = sky_horizon
 	sky.sky_material = sm
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_env.fog_enabled = true
-	_env.fog_light_color = level["fog"]
+	_env.fog_light_color = fog_col
 	_env.glow_enabled = GameOptions.glow_on()
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
 	_moon = DirectionalLight3D.new()
 	_moon.rotation_degrees = Vector3(-52, 35, 0)
-	_moon.light_color = level["moon"]
+	_moon.light_color = moon_col
 	_moon.shadow_enabled = GameOptions.shadows_on()
 	add_child(_moon)
 	_apply_brightness()
@@ -256,6 +302,35 @@ func _mat(color: Color, rough := 0.9, metallic := 0.0, emission := Color(0, 0, 0
 		m.emission_enabled = true
 		m.emission = emission
 		m.emission_energy_multiplier = emission_e
+	return m
+
+
+# v1.12.0: street asphalt (ambientCG asphalt_0004, CC0) and sidewalk
+# concrete (PolyHaven concrete_pavement, CC0), both 1K albedo only.
+# The texture tiles every 4 m along the strip (uv1_scale in metres).
+func _asphalt_mat(w: float, length: float) -> StandardMaterial3D:
+	if _asphalt_tex == null:
+		_asphalt_tex = load("res://models/asphalt_1k.jpg")
+	var m := StandardMaterial3D.new()
+	if _asphalt_tex != null:
+		m.albedo_texture = _asphalt_tex
+		m.uv1_scale = Vector3(w / 4.0, length / 4.0, 1.0)
+	else:
+		m.albedo_color = Color(0.16, 0.16, 0.17)
+	m.roughness = 0.95
+	return m
+
+
+func _concrete_mat(w: float, length: float) -> StandardMaterial3D:
+	if _concrete_tex == null:
+		_concrete_tex = load("res://models/concrete_pavement_1k.jpg")
+	var m := StandardMaterial3D.new()
+	if _concrete_tex != null:
+		m.albedo_texture = _concrete_tex
+		m.uv1_scale = Vector3(w / 4.0, length / 4.0, 1.0)
+	else:
+		m.albedo_color = Color(0.55, 0.55, 0.53)
+	m.roughness = 0.95
 	return m
 
 
@@ -625,8 +700,8 @@ func _build_town() -> void:
 		for i in range(pts.size() - 1):
 			_road_seg(pts[i], pts[i + 1], w)
 	var win_mat := _mat(Color(1.0, 0.8, 0.4), 0.4, 0.0, Color(1.0, 0.7, 0.3), 1.4)
-	for b in TownReal.BUILDINGS:
-		_build_real_building(b, win_mat)
+	for bi in range(TownReal.BUILDINGS.size()):
+		_build_real_building(TownReal.BUILDINGS[bi], win_mat, bi)
 	# The tower stands past the west end of Main Street.
 	var tower_inst := _kilnz_instance("res://models/tower.glb", self, TOWN_TOWER_POS)
 	if tower_inst != null:
@@ -658,22 +733,27 @@ func _build_town() -> void:
 	lot_sign.modulate = Color(1.0, 0.78, 0.15)
 	add_child(lot_sign)
 	# Streetlamps along Main Street from the generated positions; the
-	# first two flicker (ambient town).
+	# first two flicker (ambient town). v1.12.0: the vinish lamp GLB
+	# carries the pole + arm (arm across Main Street, rot 90 deg).
 	for i in range(TownReal.LAMP_POSITIONS.size()):
 		var lp: Vector3 = TownReal.LAMP_POSITIONS[i]
 		if i < 2:
 			_build_flicker_lamp(lp)
 		else:
-			_build_streetlamp(lp)
+			_build_streetlamp(lp, PI / 2.0)
 	# Parked cars on Main.
 	for pc in TownReal.PARKED_CARS:
 		var pcd: Dictionary = pc
 		_build_car(pcd["pos"], float(pcd["rot"]), false, String(pcd["variant"]))
 	# Ambient population: sidewalk NPCs + road traffic (v1.9.0).
 	_build_ambient()
+	# Sidewalk concrete + the v1.12.0 model swap (standalone, cops, clouds).
+	_build_sidewalks()
+	_build_swap()
 
 
-# One road segment as a flat rotated strip between two map points.
+# One road segment as a flat rotated strip between two map points,
+# surfaced with the 1K asphalt texture (v1.12.0).
 func _road_seg(p0: Vector3, p1: Vector3, width: float) -> void:
 	var dir: Vector3 = p1 - p0
 	dir.y = 0.0
@@ -681,13 +761,16 @@ func _road_seg(p0: Vector3, p1: Vector3, width: float) -> void:
 	if length < 0.5:
 		return
 	var mid := (p0 + p1) * 0.5
-	var mi := _box(self, Vector3(width, 0.1, length), Vector3(mid.x, 0.02, mid.z), _mat(Color(0.16, 0.16, 0.17)), false)
+	var mi := _box(self, Vector3(width, 0.1, length), Vector3(mid.x, 0.02, mid.z), _asphalt_mat(width, length), false)
 	mi.rotation.y = atan2(dir.x, dir.z)
 
 
 # One real building: a primitive box on its OSM footprint + lit windows
-# on one long side + a floating sign if it has a real name.
-func _build_real_building(b: Dictionary, win_mat: Material) -> void:
+# on one long side + a floating sign if it has a real name. v1.12.0: when
+# a swap exists for this lot, the GLB carries the visible building — the
+# prim box stays (mesh hidden) as collision + the sign stays. No building
+# becomes enterable here: the two-gate rule still applies.
+func _build_real_building(b: Dictionary, win_mat: Material, idx: int) -> void:
 	var x := float(b["x"])
 	var z := float(b["z"])
 	var w := float(b["w"])
@@ -695,8 +778,20 @@ func _build_real_building(b: Dictionary, win_mat: Material) -> void:
 	var h := float(b["h"])
 	var shade := 0.20 + 0.06 * absf(sin(x * 12.9898 + z * 78.233))
 	var bmat := _mat(Color(shade, shade * 0.92, shade * 1.05))
-	_box(self, Vector3(w, h, d), Vector3(x, h / 2.0, z), bmat, true)
-	if w >= 4.0 and h >= 4.0:
+	var swap: Dictionary = {}
+	for s in TownSwap.BUILDING_SWAPS:
+		if int(s["idx"]) == idx:
+			swap = s
+			break
+	var prim := _box(self, Vector3(w, h, d), Vector3(x, h / 2.0, z), bmat, true)
+	prim.name = "Building_%d" % idx
+	if not swap.is_empty():
+		prim.mesh = null
+		var glb := _kilnz_instance("res://models/swap/%s.glb" % String(swap["model"]), self, Vector3(x, 0, z))
+		if glb != null:
+			glb.rotation.y = float(swap["rot"])
+			glb.name = "Swap_" + String(swap["model"])
+	elif w >= 4.0 and h >= 4.0:
 		var floors := mini(int(h / 3.0), 2)
 		var n := clampi(int(w / 4.0), 1, 4)
 		for wy in range(floors):
@@ -715,6 +810,98 @@ func _build_real_building(b: Dictionary, win_mat: Material) -> void:
 		sign.modulate = Color(1.0, 0.85, 0.4)
 		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		add_child(sign)
+
+
+# v1.12.0: sidewalk concrete strips along the NPC routes — the routes
+# ARE the sidewalk centrelines (generator offsets them ±6.5 m from the
+# street centrelines), so the strip follows the real sidewalks.
+func _build_sidewalks() -> void:
+	for r in TownReal.NPC_ROUTES:
+		var route: Array = r
+		var a: Vector3 = route[0]
+		var b: Vector3 = route[1]
+		var dir: Vector3 = b - a
+		dir.y = 0.0
+		var length := dir.length()
+		if length < 0.5:
+			continue
+		var mid := (a + b) * 0.5
+		var mi := _box(self, Vector3(2.0, 0.06, length), Vector3(mid.x, 0.03, mid.z), _concrete_mat(2.0, length), false)
+		mi.rotation.y = atan2(dir.x, dir.z)
+		mi.name = "Sidewalk"
+
+
+# v1.12.0: swap standalone models into the real map (TownSwap, validated
+# by tools/plan_swap.py), spawn the 3 patrol cops, and raise the clouds.
+# No new building becomes enterable here (two-gate rule).
+func _build_swap() -> void:
+	for s in TownSwap.STANDALONE:
+		var sd: Dictionary = s
+		var pos: Vector3 = sd["pos"]
+		var kind := String(sd["kind"])
+		var model := String(sd["model"])
+		if kind == "face":
+			# Wall-mounted sign (Subway logo): hang it 2.5 m up.
+			pos = Vector3(pos.x, 2.5, pos.z)
+		var inst := _kilnz_instance("res://models/swap/%s.glb" % model, self, pos)
+		if inst == null:
+			continue
+		inst.rotation.y = float(sd["rot"])
+		inst.name = "Swap_" + model
+		if sd.has("hide"):
+			# This GLB owns that lot (e.g. Vidonis on the Alta lot):
+			# hide the lot's prim box so it doesn't poke through the
+			# model. Collision stays (same as a building swap).
+			var prim := find_child("Building_%d" % int(sd["hide"]), true, false) as MeshInstance3D
+			if prim != null:
+				prim.mesh = null
+		if kind == "ground" or kind == "parked" or kind == "rail":
+			# Invisible collision, sized to the rotated footprint. Flat
+			# pieces (court, h <= 0.5 m) get none — you walk onto them.
+			var h := float(sd["h"])
+			if h > 0.5:
+				var col := _box(self, Vector3(float(sd["w"]), 3.0, float(sd["d"])), pos + Vector3(0, 1.5, 0), _mat(Color(0.1, 0.1, 0.12)), true)
+				col.mesh = null
+	# Cops patrol near their stations. They live in _cops, NOT _npcs, so
+	# the 10-NPC ambient count is untouched. Friendly (hunt zombies)
+	# while Noise < 50; hostile (hunt the player) at Noise >= 50.
+	for c in TownSwap.COP_ROUTES:
+		var cd: Dictionary = c
+		var cop := TownNPC.new()
+		cop.game = self
+		cop.cop = true
+		cop.cop_model = String(cd["model"])
+		cop.route = [cd["a"], cd["b"]]
+		cop.route_i = 1
+		cop.speed = 1.3
+		cop.position = cd["a"]
+		add_child(cop)
+		_cops.append(cop)
+	_build_clouds()
+
+
+# v1.12.0: ~6 flat translucent cloud puffs over the town, drifting east
+# in _process. Town only.
+func _build_clouds() -> void:
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(1.0, 1.0, 1.0, 0.5)
+	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.roughness = 1.0
+	var crng := RandomNumberGenerator.new()
+	crng.seed = 20261208
+	for i in range(6):
+		var puff := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		puff.mesh = sm
+		puff.material_override = cm
+		var sc := crng.randf_range(6.0, 12.0)
+		puff.scale = Vector3(sc, sc * 0.28, sc * 0.6)
+		puff.position = Vector3(crng.randf_range(-140.0, 140.0), crng.randf_range(40.0, 60.0), crng.randf_range(-140.0, 140.0))
+		puff.name = "Cloud"
+		add_child(puff)
+		_clouds.append({"node": puff, "speed": crng.randf_range(0.8, 2.0)})
 
 
 # Ambient town (v1.9.0, routes real in v2.0.0): healthy NPCs on the
@@ -850,11 +1037,15 @@ func slide_step(from: Vector3, step: Vector3) -> Vector3:
 
 
 func _build_flicker_lamp(pos: Vector3) -> void:
-	_cyl(self, 0.09, 0.12, 5.0, pos + Vector3(0, 2.5, 0), _mat(Color(0.15, 0.15, 0.16)), false)
-	_box(self, Vector3(0.7, 0.18, 0.3), pos + Vector3(0, 5.0, 0), _mat(Color(0.15, 0.15, 0.16)), false)
-	var lamp := _light(self, pos + Vector3(0, 4.8, 0), Color(0.85, 0.9, 1.0), 1.1, 12.0)
-	_porch_lights.append(lamp)
-	_flicker_lights.append(lamp)
+	# v1.12.0: vinish lamp GLB (7.98 m, arm across Main St) carries the
+	# pole + arm; the OmniLight stays in code (flicker list unchanged).
+	var lamp := _kilnz_instance("res://models/swap/lamp_vinish.glb", self, pos)
+	if lamp != null:
+		lamp.rotation.y = PI / 2.0
+		lamp.name = "FlickerLamp"
+	var light := _light(self, pos + Vector3(0, 7.4, 0), Color(0.85, 0.9, 1.0), 1.1, 12.0)
+	_porch_lights.append(light)
+	_flicker_lights.append(light)
 
 
 # Roam zombies appear in a ring around the player (18-25 m), never inside
@@ -930,11 +1121,16 @@ func _build_tire_pile(pos: Vector3) -> void:
 	_kilnz_instance("res://models/tire-pile.glb", self, pos)
 
 
-func _build_streetlamp(pos: Vector3) -> void:
-	_cyl(self, 0.09, 0.12, 5.0, pos + Vector3(0, 2.5, 0), _mat(Color(0.15, 0.15, 0.16)), false)
-	_box(self, Vector3(0.7, 0.18, 0.3), pos + Vector3(0, 5.0, 0), _mat(Color(0.15, 0.15, 0.16)), false)
-	var lamp := _light(self, pos + Vector3(0, 4.8, 0), Color(0.85, 0.9, 1.0), 1.1, 12.0)
-	_porch_lights.append(lamp)
+func _build_streetlamp(pos: Vector3, arm_rot := 0.0) -> void:
+	# v1.12.0: vinish lamp GLB carries the pole + arm; the OmniLight
+	# stays in code. arm_rot turns the arm across the road (Main St
+	# lamps pass PI/2; the wave-level street keeps 0).
+	var lamp := _kilnz_instance("res://models/swap/lamp_vinish.glb", self, pos)
+	if lamp != null:
+		lamp.rotation.y = arm_rot
+		lamp.name = "StreetLamp"
+	var light := _light(self, pos + Vector3(0, 7.4, 0), Color(0.85, 0.9, 1.0), 1.1, 12.0)
+	_porch_lights.append(light)
 
 
 # ---------------------------------------------------------------- player
@@ -2569,6 +2765,13 @@ func _process(delta: float) -> void:
 		_apply_brightness()
 	if get_tree().paused:
 		return
+	# v1.12.0: clouds drift east across the town, wrapping at the edge.
+	for c in _clouds:
+		var cd: Dictionary = c
+		var n: Node3D = cd["node"]
+		n.position.x += float(cd["speed"]) * delta
+		if n.position.x > 160.0:
+			n.position.x = -160.0
 	if player == null or state == "over" or state == "complete":
 		return
 	# Cooldowns that tick in every live state.

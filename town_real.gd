@@ -90,6 +90,14 @@ const STREETS := [
 	{"name": "Joe S. Chavez Drive", "width": 6.0, "points": [Vector3(-72.6, 0, -20.7), Vector3(-111.9, 0, -28.4), Vector3(-130.4, 0, -33.2)]},
 ]
 
+## Railways: San Luis & Rio Grande line — real OSM polylines
+## (way id in a comment). The v1.12.0 swap lays track pieces
+## along these lines; see TownSwap STANDALONE kind "rail".
+const RAILWAYS := [
+	{"id": 99190963, "name": "", "points": [Vector3(-7.8, 0, -107.2), Vector3(-12.2, 0, -97.4), Vector3(-17.9, 0, -71.1), Vector3(-20.6, 0, -58.4), Vector3(-26.4, 0, -40.7), Vector3(-31.0, 0, -28.6), Vector3(-35.3, 0, -13.3), Vector3(-40.9, 0, 16.1), Vector3(-46.5, 0, 44.9), Vector3(-57.5, 0, 100.4), Vector3(-66.9, 0, 144.9)]},  # way 99190963
+	{"id": 309336160, "name": "Alamosa-Antonio Branch", "points": [Vector3(-51.8, 0, 101.7), Vector3(-39.9, 0, 46.3), Vector3(-28.0, 0, -11.8), Vector3(-15.7, 0, -70.6), Vector3(-7.8, 0, -107.2), Vector3(-3.9, 0, -125.7)]},  # way 309336160
+]
+
 ## NPC sidewalk routes: [from, to] ping-pong segments.
 const NPC_ROUTES := [
 	[Vector3(-69.9, 0, -13.9), Vector3(107.0, 0, 23.2)],

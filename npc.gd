@@ -46,6 +46,9 @@ var route: Array = []
 var route_i := 1
 var speed := 1.2
 var state := "walk"  # walk | flee
+var cop := false  # v1.12.0: police officer — GLB body, patrols, fights
+var cop_model := ""  # swap model name, e.g. "cop_psx_1"
+var _attack_cd := 0.0
 
 var _rng := RandomNumberGenerator.new()
 var _walk_phase := 0.0
@@ -85,6 +88,28 @@ func _mat(color: Color) -> StandardMaterial3D:
 
 
 func _build_model() -> void:
+	if cop:
+		# Real officer GLB (T-posed, ~1.75 m, feet at y=0, faces +Z).
+		# No box body, no limb swing — the model bobs while walking.
+		var glb := load("res://models/swap/%s.glb" % cop_model) as PackedScene
+		if glb != null:
+			var inst := glb.instantiate() as Node3D
+			for c in inst.get_children():
+				if c is Camera3D or c is DirectionalLight3D or c is OmniLight3D:
+					c.queue_free()
+			add_child(inst)
+		else:
+			push_error("Cop GLB missing: " + cop_model)
+		_bubble = Label3D.new()
+		_bubble.position = Vector3(0, 2.05, 0)
+		_bubble.pixel_size = 0.045
+		_bubble.modulate = Color(0.65, 0.85, 1.0)
+		_bubble.outline_size = 6
+		_bubble.outline_modulate = Color(0.05, 0.05, 0.08)
+		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bubble.visible = false
+		add_child(_bubble)
+		return
 	var shirt := SHIRTS[_rng.randi_range(0, SHIRTS.size() - 1)] as Color
 	var pants := PANTS[_rng.randi_range(0, PANTS.size() - 1)] as Color
 	var skin := SKINS[_rng.randi_range(0, SKINS.size() - 1)] as Color
@@ -135,39 +160,33 @@ func _process(delta: float) -> void:
 	to_player.y = 0.0
 	var dist := to_player.length()
 	var noise: float = game._noise
-	# Flee when the player is loud or right on top of us; calm down
-	# once the noise has decayed and the player is well away.
-	if state == "walk" and (noise > FLEE_NOISE or dist < FLEE_CLOSE):
-		state = "flee"
-	elif state == "flee" and noise < CALM_NOISE and dist > CALM_DIST:
-		state = "walk"
-	if state == "flee":
-		var away := -to_player.normalized() if dist > 0.01 else Vector3(1, 0, 0)
-		var step: Vector3 = away * 3.4 * delta
-		global_position = game.roam_slide_step(global_position, step)
-		_face(away)
-		_walk_phase += delta * 3.4 * 3.2
-	else:
-		if route.size() >= 2:
-			var target: Vector3 = route[route_i]
-			var to_t: Vector3 = target - global_position
-			to_t.y = 0.0
-			if to_t.length() < 0.6:
-				route_i = 1 - route_i
-				target = route[route_i]
-				to_t = target - global_position
-				to_t.y = 0.0
-			var dir := to_t.normalized()
-			var step: Vector3 = dir * speed * delta
-			global_position = game.roam_slide_step(global_position, step)
-			_face(dir)
+	if cop:
+		_cop_tick(delta, player, to_player, dist, noise)
+		# Bob only — the GLB is T-posed, there are no limbs to swing.
 		_walk_phase += delta * speed * 3.2
-	var swing := sin(_walk_phase) * 0.4
-	_leg_l.rotation.x = swing
-	_leg_r.rotation.x = -swing
-	_arm_l.rotation.x = -swing * 0.6
-	_arm_r.rotation.x = swing * 0.6
-	position.y = 0.04 * absf(sin(_walk_phase))
+		position.y = 0.04 * absf(sin(_walk_phase))
+	else:
+		# Flee when the player is loud or right on top of us; calm down
+		# once the noise has decayed and the player is well away.
+		if state == "walk" and (noise > FLEE_NOISE or dist < FLEE_CLOSE):
+			state = "flee"
+		elif state == "flee" and noise < CALM_NOISE and dist > CALM_DIST:
+			state = "walk"
+		if state == "flee":
+			var away := -to_player.normalized() if dist > 0.01 else Vector3(1, 0, 0)
+			var step: Vector3 = away * 3.4 * delta
+			global_position = game.roam_slide_step(global_position, step)
+			_face(away)
+			_walk_phase += delta * 3.4 * 3.2
+		else:
+			_patrol_tick(delta)
+			_walk_phase += delta * speed * 3.2
+		var swing := sin(_walk_phase) * 0.4
+		_leg_l.rotation.x = swing
+		_leg_r.rotation.x = -swing
+		_arm_l.rotation.x = -swing * 0.6
+		_arm_r.rotation.x = swing * 0.6
+		position.y = 0.04 * absf(sin(_walk_phase))
 	# Proximity chatter: speak when the player is near, then go quiet.
 	_chatter_t -= delta
 	if _bubble_t > 0.0:
@@ -181,3 +200,59 @@ func _process(delta: float) -> void:
 			_bubble.visible = true
 			_bubble_t = 3.5
 			AudioGen.play_chatter(game, dist)
+
+
+# Walk the ping-pong route (shared by civilians and off-duty cops).
+func _patrol_tick(delta: float) -> void:
+	if route.size() >= 2:
+		var target: Vector3 = route[route_i]
+		var to_t: Vector3 = target - global_position
+		to_t.y = 0.0
+		if to_t.length() < 0.6:
+			route_i = 1 - route_i
+			target = route[route_i]
+			to_t = target - global_position
+			to_t.y = 0.0
+		var dir := to_t.normalized()
+		var step: Vector3 = dir * speed * delta
+		global_position = game.roam_slide_step(global_position, step)
+		_face(dir)
+
+
+# Cop behaviour (v1.12.0): patrol near the station; while Noise < 50 the
+# cop is friendly and hunts the nearest roam zombie; at Noise >= 50 the
+# cop turns on the player. Attacks use the same calls as the zombies.
+func _cop_tick(delta: float, player: Node3D, to_player: Vector3, dist: float, noise: float) -> void:
+	_attack_cd = maxf(0.0, _attack_cd - delta)
+	if noise >= 50.0:
+		# Hostile: close on the player and swing.
+		if dist > 1.8:
+			var dir := to_player.normalized()
+			global_position = game.roam_slide_step(global_position, dir * speed * 1.4 * delta)
+			_face(dir)
+		elif _attack_cd <= 0.0:
+			_attack_cd = 0.9
+			player.take_damage(6.0)
+		return
+	# Friendly: hunt the nearest live roam zombie, else patrol.
+	var best: Node3D = null
+	var best_d := 14.0
+	for z in game.zombies:
+		var zb: Node3D = z
+		if zb == null or not zb.is_alive():
+			continue
+		var d := (zb.global_position - global_position).length()
+		if d < best_d:
+			best_d = d
+			best = zb
+	if best != null:
+		var to_z: Vector3 = best.global_position - global_position
+		to_z.y = 0.0
+		if best_d > 1.8:
+			global_position = game.roam_slide_step(global_position, to_z.normalized() * speed * 1.4 * delta)
+			_face(to_z)
+		elif _attack_cd <= 0.0:
+			_attack_cd = 0.9
+			best.take_damage(8.0, false)
+	else:
+		_patrol_tick(delta)

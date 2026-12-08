@@ -107,7 +107,6 @@ func _wheel_pair(z_front: float, z_back: float, r: float, width: float, mat: Mat
 
 
 func _build_model() -> void:
-	var dark := _mat(Color(0.05, 0.05, 0.06), 0.9, 0.1)
 	match kind:
 		"car":
 			# Real sedan GLB, same 0.3 scale as the parked cars.
@@ -124,47 +123,45 @@ func _build_model() -> void:
 			_box(Vector3(1.9, 0.65, 4.4), Vector3(0, 0.55, 0), _mat(Color(0.1, 0.1, 0.12)), true).mesh = null
 			_headlights(2.36)
 		"truck":
-			var paint := _mat(Color(0.55, 0.35, 0.15), 0.6, 0.3)
-			_box(Vector3(2.2, 1.6, 2.0), Vector3(0, 1.25, 2.6), paint, false)
-			_box(Vector3(2.3, 2.3, 4.4), Vector3(0, 1.55, -1.2), _mat(Color(0.75, 0.72, 0.68), 0.7, 0.1), false)
-			_box(Vector3(2.0, 0.7, 0.1), Vector3(0, 1.0, 3.62), _mat(Color(0.08, 0.10, 0.14), 0.3, 0.5), false)
-			_wheel_pair(2.8, -2.6, 0.55, 0.30, dark, 0.95)
-			_box(Vector3(2.2, 1.4, 6.4), Vector3(0, 0.9, 0), _mat(Color(0.1, 0.1, 0.12)), true).mesh = null
-			_headlights(3.62)
+			# v1.12.0: real tow truck GLB (2.0 x 1.97 x 5.66 m, front +Z).
+			# GLB wheels don't spin (same as the sedans); the invisible
+			# collision box keeps the old gameplay footprint, resized.
+			var tglb := load("res://models/swap/truck_tow.glb") as PackedScene
+			if tglb != null:
+				var tinst := tglb.instantiate() as Node3D
+				for c in tinst.get_children():
+					if c is Camera3D or c is DirectionalLight3D or c is OmniLight3D:
+						c.queue_free()
+				add_child(tinst)
+			else:
+				push_error("Traffic tow truck missing")
+			_box(Vector3(2.0, 1.4, 5.66), Vector3(0, 0.9, 0), _mat(Color(0.1, 0.1, 0.12)), true).mesh = null
+			_headlights(2.83)
 		"motorcycle":
-			var paint := _mat(Color(0.45, 0.10, 0.12), 0.5, 0.5)
-			_wheel_pair(0.75, -0.75, 0.34, 0.10, dark, 0.0)
-			_box(Vector3(0.22, 0.22, 1.7), Vector3(0, 0.55, 0), paint, false)
-			_box(Vector3(0.3, 0.18, 0.5), Vector3(0, 0.78, -0.25), dark, false)
-			# Rider: hunched capsule + helmet.
-			var rider := _mat(Color(0.25, 0.28, 0.35), 0.9, 0.0)
-			_cyl(0.16, 0.55, Vector3(0, 1.05, -0.15), rider)
-			var helm := MeshInstance3D.new()
-			var hm := SphereMesh.new()
-			hm.radius = 0.15
-			hm.height = 0.30
-			helm.mesh = hm
-			helm.position = Vector3(0, 1.45, -0.05)
-			helm.material_override = _mat(Color(0.85, 0.85, 0.85), 0.4, 0.4)
-			add_child(helm)
-			_box(Vector3(0.8, 1.0, 2.0), Vector3(0, 0.8, 0), _mat(Color(0.1, 0.1, 0.12)), true).mesh = null
-			_headlights(0.85)
+			# v1.12.0: real Suzuki SV650 GLB (0.82 x 1.22 x 2.15 m, front +Z).
+			var mglb := load("res://models/swap/motorcycle_suzuki.glb") as PackedScene
+			if mglb != null:
+				var minst := mglb.instantiate() as Node3D
+				for c in minst.get_children():
+					if c is Camera3D or c is DirectionalLight3D or c is OmniLight3D:
+						c.queue_free()
+				add_child(minst)
+			else:
+				push_error("Traffic Suzuki missing")
+			_box(Vector3(0.82, 1.0, 2.15), Vector3(0, 0.8, 0), _mat(Color(0.1, 0.1, 0.12)), true).mesh = null
+			_headlights(1.08)
 		"bike":
-			var paint := _mat(Color(0.25, 0.55, 0.35), 0.6, 0.3)
-			_wheel_pair(0.55, -0.55, 0.30, 0.05, dark, 0.0)
-			_box(Vector3(0.08, 0.08, 1.15), Vector3(0, 0.55, 0), paint, false)
-			_box(Vector3(0.08, 0.55, 0.08), Vector3(0, 0.45, 0.45), paint, false)
-			var rider := _mat(Color(0.55, 0.45, 0.30), 0.9, 0.0)
-			_cyl(0.14, 0.5, Vector3(0, 0.95, -0.05), rider)
-			var head := MeshInstance3D.new()
-			var hm2 := SphereMesh.new()
-			hm2.radius = 0.13
-			hm2.height = 0.26
-			head.mesh = hm2
-			head.position = Vector3(0, 1.32, 0.05)
-			head.material_override = _mat(Color(0.85, 0.65, 0.50), 0.9, 0.0)
-			add_child(head)
-			_box(Vector3(0.7, 0.9, 1.4), Vector3(0, 0.7, 0), _mat(Color(0.1, 0.1, 0.12)), true).mesh = null
+			# v1.12.0: real low-poly bicycle GLB (0.52 x 1.12 x 1.86 m, front +Z).
+			var bglb := load("res://models/swap/bicycle.glb") as PackedScene
+			if bglb != null:
+				var binst := bglb.instantiate() as Node3D
+				for c in binst.get_children():
+					if c is Camera3D or c is DirectionalLight3D or c is OmniLight3D:
+						c.queue_free()
+				add_child(binst)
+			else:
+				push_error("Traffic bicycle missing")
+			_box(Vector3(0.52, 0.9, 1.86), Vector3(0, 0.7, 0), _mat(Color(0.1, 0.1, 0.12)), true).mesh = null
 
 
 func _facing() -> Vector3:

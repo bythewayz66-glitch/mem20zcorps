@@ -161,6 +161,30 @@ def main():
         streets.append({"name": tg["name"], "width": width, "points": clean})
     print(f"street ways in window: {len(streets)}")
 
+    # --- railways: San Luis & Rio Grande line, real OSM polylines -------
+    # v1.12.0: the swap lays track pieces along these lines (TownSwap
+    # STANDALONE), so the generator owns the ground truth. Same clipping
+    # as streets: in-window points only, duplicates dropped.
+    railways = []
+    for w in root.iter("way"):
+        tg = tags(w)
+        if tg.get("railway") != "rail":
+            continue
+        pts = way_pts(w)
+        if len(pts) < 2:
+            continue
+        g = [to_game(la, lo) for la, lo in pts]
+        clean = []
+        for p in g:
+            if not clean or math.hypot(p[0] - clean[-1][0], p[1] - clean[-1][1]) > 0.5:
+                if abs(p[0]) <= HALF and abs(p[1]) <= HALF:
+                    clean.append(p)
+        if len(clean) < 2:
+            continue
+        railways.append({"id": w.get("id"), "name": tg.get("name", ""),
+                         "points": clean})
+    print(f"railway ways in window: {len(railways)}")
+
     def street_line(*names):
         pts = []
         for n in names:
@@ -447,6 +471,17 @@ def main():
     for s in streets:
         pts = ", ".join(v3(p) for p in s["points"])
         lines.append('\t{"name": "%s", "width": %.1f, "points": [%s]},' % (s["name"], s["width"], pts))
+    lines.append("]")
+    lines.append("")
+    lines.append("## Railways: San Luis & Rio Grande line — real OSM polylines")
+    lines.append("## (way id in a comment). The v1.12.0 swap lays track pieces")
+    lines.append("## along these lines; see TownSwap STANDALONE kind \"rail\".")
+    lines.append("const RAILWAYS := [")
+    for r in railways:
+        pts = ", ".join(v3(p) for p in r["points"])
+        nm = r["name"].replace('"', "")
+        lines.append('\t{"id": %s, "name": "%s", "points": [%s]},  # way %s'
+                     % (r["id"], nm, pts, r["id"]))
     lines.append("]")
     lines.append("")
     lines.append("## NPC sidewalk routes: [from, to] ping-pong segments.")

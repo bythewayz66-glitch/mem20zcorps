@@ -13,5 +13,14 @@
 # models/new-guns/README.md. Original zips in browser_downloads.
 /models/new-guns/
 
+# v1.12.0 swap sources: the 78 raw Sketchfab extracts (435MB) that
+# tools/normalize_models.py reads. The normalized outputs in
+# models/swap/ ARE committed; the sources live in browser_downloads.
+/models/swap_src/
+
 # Test run logs
 tests/*.log
+
+# Python bytecode caches (regenerated)
+__pycache__/
+*.pyc
