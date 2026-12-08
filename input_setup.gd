@@ -23,6 +23,7 @@ static func ensure_actions() -> void:
 	_add("weapon_2", [KEY_2])
 	_add("weapon_3", [KEY_3])
 	_add("weapon_4", [KEY_4])
+	_add("fireball", [KEY_F])
 
 
 static func _add(action: StringName, keys: Array) -> void:

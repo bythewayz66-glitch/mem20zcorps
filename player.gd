@@ -19,9 +19,11 @@ const OUTFITS: Array = [
 	{"name": "Night Ops", "shirt": Color(0.10, 0.10, 0.11), "pants": Color(0.08, 0.08, 0.09)},
 	{"name": "Blood Red", "shirt": Color(0.48, 0.12, 0.12), "pants": Color(0.20, 0.12, 0.12)},
 	{"name": "Neon Green", "shirt": Color(0.22, 1.0, 0.42), "pants": Color(0.10, 0.25, 0.12)},
+	{"name": "Saints Purple", "shirt": Color(0.45, 0.15, 0.65), "pants": Color(0.20, 0.10, 0.30)},
+	{"name": "La Jara Sheriff", "shirt": Color(0.55, 0.45, 0.25), "pants": Color(0.25, 0.20, 0.12)},
 ]
 const SKIN := Color(0.85, 0.65, 0.50)
-const HATS: Array = ["None", "Cap", "Beanie", "Helmet"]
+const HATS: Array = ["None", "Cap", "Beanie", "Helmet", "Cowboy Hat"]
 
 var game: Node = null
 var yaw := 0.0
@@ -232,6 +234,11 @@ func apply_avatar(outfit_idx: int, hat_idx: int) -> void:
 			hmat.metallic = 0.5
 			hn.material_override = hmat
 			_hat_node.add_child(hn)
+		4:  # Cowboy hat.
+			var cw_mat := StandardMaterial3D.new()
+			cw_mat.albedo_color = Color(0.45, 0.32, 0.18)
+			_box(_hat_node, Vector3(0.52, 0.03, 0.52), Vector3(0, 0.14, 0), cw_mat)
+			_box(_hat_node, Vector3(0.30, 0.14, 0.30), Vector3(0, 0.22, 0), cw_mat)
 
 
 func apply_stats(p_max_health: float, p_regen: float, p_speed_mult: float) -> void:

@@ -49,8 +49,8 @@ const SHOP: Array = [
 	{"cat": "home", "id": "porch", "name": "Porch Lights", "desc": "Brighter lights, thinner fog — see them coming", "max": 3, "base": 60, "mult": 1.7},
 ]
 
-const OUTFIT_COSTS: Array = [0, 60, 60, 120]
-const HAT_COSTS: Array = [0, 40, 40, 80]
+const OUTFIT_COSTS: Array = [0, 60, 60, 120, 150, 150]
+const HAT_COSTS: Array = [0, 40, 40, 80, 100]
 
 var game: Node = null
 var _tab := "stats"

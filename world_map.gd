@@ -15,10 +15,11 @@ const COL_GOLD := Color(1.0, 0.78, 0.15)
 const COL_RED := Color("ff5555")
 const COL_ROAD := Color(0.25, 0.24, 0.20)
 
-# Node positions along the road (landscape 1280x720).
+# Node positions along the road (landscape 1280x720). The last node is the
+# free-roam town — always open, never locked.
 const NODES: Array = [
 	Vector2(180, 560), Vector2(400, 460), Vector2(620, 520),
-	Vector2(840, 380), Vector2(1060, 300),
+	Vector2(840, 380), Vector2(1060, 300), Vector2(1150, 200),
 ]
 
 var _save: Dictionary = {}
@@ -38,6 +39,7 @@ func _ready() -> void:
 	_add_area_label("GABE'S WATERSHACK", Vector2(90, 640), 22, COL_MUTED)
 	_add_area_label("MAIN STREET", Vector2(760, 250), 22, COL_MUTED)
 	_add_area_label("THE ROAD", Vector2(1000, 180), 22, COL_MUTED)
+	_add_area_label("FREE ROAM", Vector2(1080, 130), 22, COL_MUTED)
 	# The road connecting the nodes.
 	var line := Line2D.new()
 	line.points = PackedVector2Array(NODES)
@@ -70,10 +72,10 @@ func _ready() -> void:
 	var tokens := _label("TOKENS: %d" % int(_save["tokens"]), 24, COL_GOLD)
 	tokens.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(tokens)
-	# Level nodes.
+	# Level nodes. The free-roam town (last node) is always open.
 	var unlocked: int = int(_save["unlocked"])
 	for i in range(Levels.count()):
-		_add_node(i, NODES[i], i <= unlocked)
+		_add_node(i, NODES[i], i <= unlocked or i == Levels.count() - 1)
 	# "You are here" marker at the highest unlocked level.
 	var here := _label("▼ YOU ARE HERE", 20, COL_GREEN)
 	here.position = NODES[unlocked] + Vector2(-70, -118)
@@ -94,7 +96,7 @@ func _add_node(idx: int, pos: Vector2, is_unlocked: bool) -> void:
 	vb.custom_minimum_size = Vector2(180, 0)
 	vb.add_theme_constant_override("separation", 4)
 	add_child(vb)
-	var b := _button("LEVEL %d" % (idx + 1), 22)
+	var b := _button("FREE ROAM" if idx == Levels.count() - 1 else "LEVEL %d" % (idx + 1), 22)
 	b.custom_minimum_size = Vector2(180, 56)
 	b.disabled = not is_unlocked
 	if is_unlocked:

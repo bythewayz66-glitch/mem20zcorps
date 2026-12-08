@@ -30,6 +30,8 @@ static func default_save() -> Dictionary:
 		"avatar": {"outfit": 0, "hat": 0, "outfits_owned": [0], "hats_owned": [0]},
 		"unlocked": 0,
 		"best": {},
+		"powers": [],
+		"districts_cleared": [],
 		"run": null,
 	}
 

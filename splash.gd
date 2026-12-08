@@ -360,4 +360,4 @@ func _finish() -> void:
 
 
 func _change_to_title() -> void:
-	get_tree().change_scene_to_file("res://main.tscn")
+	get_tree().change_scene_to_file("res://preface.tscn")

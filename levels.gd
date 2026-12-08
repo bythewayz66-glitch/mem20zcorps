@@ -1,7 +1,8 @@
 class_name Levels
 extends RefCounted
-## The 5 level arenas of the ZCorpse world map. Each reuses the same wave /
+## The 6 level arenas of the ZCorpse world map. Each reuses the same wave /
 ## token / upgrade systems with its own layout, mood and difficulty tuning.
+## Level 6 is the free-roam town (v1.7.0): no waves, the whole town is open.
 
 const LEVELS: Array = [
 	{
@@ -53,6 +54,16 @@ const LEVELS: Array = [
 		"fog": Color(0.10, 0.04, 0.03), "fog_density": 0.02,
 		"sky_top": Color(0.05, 0.01, 0.01), "sky_horizon": Color(0.25, 0.06, 0.04),
 		"moon": Color(0.95, 0.35, 0.25), "ground": Color(0.11, 0.08, 0.06),
+	},
+	{
+		"name": "La Jara — Free Roam", "short": "Free Roam",
+		"desc": "The whole town is open. Roam, clear districts, find the tower.",
+		"layout": "town", "target_waves": 0,
+		"count_mul": 1.0, "hp_mul": 1.0, "speed_mul": 1.0,
+		"half": 48.0, "fence": false,
+		"fog": Color(0.05, 0.06, 0.09), "fog_density": 0.014,
+		"sky_top": Color(0.01, 0.02, 0.06), "sky_horizon": Color(0.10, 0.10, 0.16),
+		"moon": Color(0.7, 0.8, 0.95), "ground": Color(0.09, 0.09, 0.10),
 	},
 ]
 

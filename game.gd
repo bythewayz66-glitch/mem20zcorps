@@ -8,6 +8,14 @@ const ZombieScene := preload("res://zombie.gd")
 const BossScene := preload("res://boss.gd")
 const TokenScene := preload("res://token.gd")
 
+# Free-roam town landmarks (v1.7.0). Values live in TownData so the
+# minimap can read them too without a cyclic class reference.
+const TOWN_TOWER_POS := TownData.TOWER_POS
+const TOWN_SHACK_POS := TownData.SHACK_POS
+const TOWN_TRACK_POS := TownData.TRACK_POS
+const TOWN_ROAM_CAP := TownData.ROAM_CAP
+const TOWN_DISTRICTS := TownData.DISTRICTS
+
 var level_index := 0
 var level: Dictionary = {}
 var arena_half := 20.0
@@ -35,6 +43,17 @@ var _env: Environment = null
 var _moon: DirectionalLight3D = null
 var _last_brightness := -1.0
 var _rng := RandomNumberGenerator.new()
+
+# Free-roam town state (v1.7.0): Noise (Saints Row notoriety), roam spawns,
+# ambient flicker/groans, fireball cooldown, boss cutscenes, pause map.
+var _noise := 0.0
+var _roam_t := 0.0
+var _roam_exit_t := 0.0
+var _roam_exit_armed := false
+var _groan_t := 5.0
+var _flicker_lights: Array = []
+var _power_cds := {}
+var _cutscene_t := 0.0
 
 # HUD / input state.
 var hud: CanvasLayer
@@ -83,6 +102,17 @@ var _complete_stats: Label
 var _next_btn: Button
 var _shop: ShopPanel
 var _options: OptionsPanel
+var _town_label: Label
+var _noise_label: Label
+var _noise_bar: ProgressBar
+var _power_slots: VBoxContainer
+var _power_slot_labels := {}
+var _minimap: TownMinimap
+var _cutscene_top: ColorRect
+var _cutscene_bottom: ColorRect
+var _cutscene_caption: Label
+var _map_overlay: PanelContainer
+var _map_view: TownMinimap
 
 
 func _ready() -> void:
@@ -99,23 +129,33 @@ func _ready() -> void:
 	_build_arena()
 	_build_player()
 	_build_hud()
-	_apply_home_upgrades()
 	AudioGen.start_ambient(self)
-	# Resume a saved run, or start fresh.
-	var run: Dictionary = GameSave.launch_run
-	if run.is_empty():
+	if String(level["layout"]) == "town":
+		# Free roam: no waves, no breather, no autosaved run. The town is
+		# open from the first minute; zombies trickle in and Noise governs
+		# how many show up. Home defenses are yard defenses — not here.
+		state = "roam"
 		score = 0
 		kills = 0
 		wave = 1
-		_start_breather(5.0, "WAVE 1 INCOMING")
+		_show_banner("FREE ROAM — LA JARA")
 	else:
-		score = int(run.get("score", 0))
-		kills = int(run.get("kills", 0))
-		wave = int(run.get("wave", 1))
-		if player != null:
-			player.health = float(run.get("health", player.max_health))
-			player.weapon_index = clampi(int(run.get("weapon_index", 0)), 0, 3)
-		_start_breather(5.0, "WAVE %d INCOMING" % wave)
+		_apply_home_upgrades()
+		# Resume a saved run, or start fresh.
+		var run: Dictionary = GameSave.launch_run
+		if run.is_empty():
+			score = 0
+			kills = 0
+			wave = 1
+			_start_breather(5.0, "WAVE 1 INCOMING")
+		else:
+			score = int(run.get("score", 0))
+			kills = int(run.get("kills", 0))
+			wave = int(run.get("wave", 1))
+			if player != null:
+				player.health = float(run.get("health", player.max_health))
+				player.weapon_index = clampi(int(run.get("weapon_index", 0)), 0, 3)
+			_start_breather(5.0, "WAVE %d INCOMING" % wave)
 	_update_hud_all()
 	_set_mouse_captured(true)
 
@@ -272,6 +312,8 @@ func _build_arena() -> void:
 			_build_street()
 		"road":
 			_build_road()
+		"town":
+			_build_town()
 
 
 func _build_fence() -> void:
@@ -324,7 +366,7 @@ func _build_fence() -> void:
 			})
 
 
-func _build_shack(pos: Vector3) -> void:
+func _build_shack(pos: Vector3) -> Node3D:
 	var shack := Node3D.new()
 	shack.position = pos
 	add_child(shack)
@@ -358,6 +400,7 @@ func _build_shack(pos: Vector3) -> void:
 	var bong_mat := _mat(Color(0.15, 0.55, 0.25), 0.2, 0.3, Color(0.1, 0.5, 0.2), 0.7)
 	for bx in [-2.6, -1.6, -0.6]:
 		_cyl(shack, 0.09, 0.13, 0.55, Vector3(bx, 1.28, -2.2), bong_mat, false)
+	return shack
 
 
 func _build_interior() -> void:
@@ -422,6 +465,101 @@ func _build_road() -> void:
 		_box(self, Vector3(1.2, 0.6, 0.8), p, _mat(Color(0.20, 0.18, 0.16)), true)
 	_build_tire_pile(Vector3(-6, 0, -12))
 	_porch_lights.append(_light(self, Vector3(2, 3.0, -3), Color(1.0, 0.4, 0.25), 1.2, 10.0))
+
+
+# Free-roam town (v1.7.0): the bigger new La Jara. Main Street runs
+# north-south with two cross streets; the tower stands at the north end,
+# the shack sits in The Yards (southwest), and the track lot waits empty
+# in the southeast. Whole map open from the start.
+func _build_town() -> void:
+	var h := arena_half
+	# Main Street: the spine, north-south along x=0.
+	_box(self, Vector3(8, 0.1, h * 2), Vector3(0, 0.02, 0), _mat(Color(0.16, 0.16, 0.17)), false)
+	_box(self, Vector3(0.3, 0.02, h * 2), Vector3(0, 0.08, 0), _mat(Color(0.8, 0.7, 0.2)), false)
+	# Cross streets east-west.
+	for z in [-16.0, 16.0]:
+		_box(self, Vector3(h * 2, 0.1, 8), Vector3(0, 0.02, z), _mat(Color(0.16, 0.16, 0.17)), false)
+	# District blocks: simple buildings with lit windows flanking Main St.
+	var win_mat := _mat(Color(1.0, 0.8, 0.4), 0.4, 0.0, Color(1.0, 0.7, 0.3), 1.4)
+	for sx in [-1, 1]:
+		for i in range(3):
+			var z := -32.0 + i * 26.0
+			if absf(z - -16.0) < 6.0 or absf(z - 16.0) < 6.0:
+				continue
+			_build_town_block(Vector3(sx * 14.0, 0, z), 8.0, 10.0, 6.0 + (i % 2) * 3.0, win_mat)
+	# The tower stands at the north end of Main Street.
+	var tower_inst := _kilnz_instance("res://models/tower.glb", self, TOWN_TOWER_POS)
+	if tower_inst != null:
+		tower_inst.name = "Tower"
+	# Invisible collision so the player cannot walk through the tower.
+	# (Entering it comes with the floor-by-floor quest.)
+	var tower_col := _box(self, Vector3(8, 19, 9.5), TOWN_TOWER_POS + Vector3(0, 9.5, 0), _mat(Color(0.22, 0.20, 0.24)), true)
+	tower_col.mesh = null
+	var tower_sign := Label3D.new()
+	tower_sign.text = "OPENCODE INC"
+	tower_sign.position = TOWN_TOWER_POS + Vector3(0, 12.0, 5.2)
+	tower_sign.pixel_size = 0.08
+	tower_sign.modulate = Color(0.66, 0.96, 0.85)
+	add_child(tower_sign)
+	# The shack, home in The Yards (southwest).
+	var shack_node := _build_shack(TOWN_SHACK_POS)
+	shack_node.name = "TownShack"
+	# The track lot: big empty dirt, southeast, reserved for the race track.
+	var lot := _box(self, Vector3(24, 0.12, 18), TOWN_TRACK_POS + Vector3(0, 0.03, 0), _mat(Color(0.32, 0.26, 0.18)), false)
+	lot.name = "TrackLot"
+	for cx in [-12.0, 12.0]:
+		for cz in [-9.0, 9.0]:
+			_box(self, Vector3(0.3, 1.2, 0.3), TOWN_TRACK_POS + Vector3(cx, 0.6, cz), _mat(Color(0.8, 0.7, 0.2)), false)
+	var lot_sign := Label3D.new()
+	lot_sign.text = "TRACK LOT"
+	lot_sign.position = TOWN_TRACK_POS + Vector3(0, 2.2, -9.0)
+	lot_sign.rotation.y = PI
+	lot_sign.pixel_size = 0.06
+	lot_sign.modulate = Color(1.0, 0.78, 0.15)
+	add_child(lot_sign)
+	# Streetlamps down Main Street; two of them flicker (ambient town).
+	for z in [-32.0, -16.0, 0.0, 16.0, 32.0]:
+		_build_streetlamp(Vector3(-5, 0, z))
+		_build_streetlamp(Vector3(5, 0, z + 4))
+	_build_flicker_lamp(Vector3(-5, 0, -24))
+	_build_flicker_lamp(Vector3(5, 0, 24))
+	# A couple of parked cars for texture.
+	_build_car(Vector3(-4, 0, -8), 0.1, false)
+	_build_car(Vector3(5, 0, 10), 3.2, false)
+
+
+func _build_town_block(pos: Vector3, w: float, d: float, hgt: float, win_mat: Material) -> void:
+	var bmat := _mat(Color(0.22, 0.20, 0.24))
+	_box(self, Vector3(w, hgt, d), pos + Vector3(0, hgt / 2.0, 0), bmat, true)
+	# Lit windows on the street-facing side.
+	var sx := 1.0 if pos.x < 0.0 else -1.0
+	for wy in [2.5, 4.5]:
+		if wy < hgt - 0.5:
+			_box(self, Vector3(0.15, 1.2, 1.4), pos + Vector3(sx * (w / 2.0 + 0.05), wy, -2.0), win_mat, false)
+			_box(self, Vector3(0.15, 1.2, 1.4), pos + Vector3(sx * (w / 2.0 + 0.05), wy, 2.0), win_mat, false)
+
+
+func _build_flicker_lamp(pos: Vector3) -> void:
+	_cyl(self, 0.09, 0.12, 5.0, pos + Vector3(0, 2.5, 0), _mat(Color(0.15, 0.15, 0.16)), false)
+	_box(self, Vector3(0.7, 0.18, 0.3), pos + Vector3(0, 5.0, 0), _mat(Color(0.15, 0.15, 0.16)), false)
+	var lamp := _light(self, pos + Vector3(0, 4.8, 0), Color(0.85, 0.9, 1.0), 1.1, 12.0)
+	_porch_lights.append(lamp)
+	_flicker_lights.append(lamp)
+
+
+# Roam zombies appear in a ring around the player (18-25 m), never inside
+# a wall: up to 8 angles are tried, then a due-north fallback.
+func _roam_spawn_point() -> Vector3:
+	for attempt in range(8):
+		var ang := _rng.randf() * TAU
+		var r := _rng.randf_range(18.0, 25.0)
+		var p := player.global_position + Vector3(cos(ang) * r, 0, sin(ang) * r)
+		if absf(p.x) <= arena_half - 2.0 and absf(p.z) <= arena_half - 2.0:
+			return Vector3(p.x, 0, p.z)
+	var fb := player.global_position + Vector3(0, 0, -18.0)
+	fb.x = clampf(fb.x, -arena_half + 2.0, arena_half - 2.0)
+	fb.z = clampf(fb.z, -arena_half + 2.0, arena_half - 2.0)
+	return Vector3(fb.x, 0, fb.z)
 
 
 func _build_car(pos: Vector3, rot_y: float, wrecked: bool) -> void:
@@ -863,6 +1001,7 @@ func _spawn_boss() -> void:
 	b.died.connect(_on_boss_died)
 	boss = b
 	_show_banner("GORETHAX HAS RISEN")
+	_show_cutscene("GORETHAX HAS RISEN — THE CHAINBOUND DEVOURER")
 	_boss_box.visible = true
 	_update_hud_all()
 
@@ -878,6 +1017,7 @@ func _on_boss_died(b: Boss) -> void:
 		spawn_token(b.global_position + off, 1)
 	_boss_box.visible = false
 	_show_banner("GORETHAX SLAIN!  +50 TOKENS")
+	_show_cutscene("GORETHAX SLAIN — THE YARD IS YOURS")
 	_update_hud_all()
 
 
@@ -933,6 +1073,117 @@ func _level_complete() -> void:
 		String(level["name"]), stars, score, kills]
 	_next_btn.text = "REPLAY LEVEL" if level_index >= Levels.count() - 1 else "NEXT LEVEL"
 	_show_panel(_complete_panel)
+
+
+# ---------------------------------------------------------------- free roam (v1.7.0)
+
+func _roam_tick(delta: float) -> void:
+	# Noise decays; kills feed it (see _on_zombie_died).
+	_noise = maxf(0.0, _noise - 1.5 * delta)
+	# Roam zombies trickle in around the player; high Noise draws more.
+	_roam_t -= delta
+	var cap := TOWN_ROAM_CAP + int(_noise / 25.0)
+	if _roam_t <= 0.0 and zombies.size() < cap:
+		_roam_t = 2.5
+		spawn_zombie_at(_roam_spawn_point())
+	# Distant groans keep the town alive (ambient town sound).
+	_groan_t -= delta
+	if _groan_t <= 0.0:
+		_groan_t = _rng.randf_range(7.0, 14.0)
+		AudioGen.play_groan(self, _rng.randf_range(15.0, 40.0))
+	# Flickering streetlamps.
+	for l in _flicker_lights:
+		if is_instance_valid(l):
+			(l as OmniLight3D).light_energy = 1.1 if _rng.randf() > 0.12 else 0.15
+	# Leaving town: stand at the south gate (spawn point) to leave.
+	var spawn := Vector3(0, 0.2, arena_half - 6)
+	if player.global_position.distance_to(spawn) < 3.0:
+		if not _roam_exit_armed:
+			_roam_exit_armed = true
+			_roam_exit_t = 1.5
+			_show_banner("LEAVE TOWN?")
+		_roam_exit_t -= delta
+		if _roam_exit_t <= 0.0:
+			_quit_to_title()
+	else:
+		_roam_exit_armed = false
+	if _minimap != null:
+		_minimap.queue_redraw()
+	if _map_view != null and _map_overlay.visible:
+		_map_view.queue_redraw()
+
+
+func has_power(id: String) -> bool:
+	return id in (save_data.get("powers", []) as Array)
+
+
+func unlock_power(id: String) -> void:
+	var powers := save_data.get("powers", []) as Array
+	if id in powers:
+		return
+	powers.append(id)
+	save_data["powers"] = powers
+	GameSave.write_save(save_data)
+	_show_banner("POWER UNLOCKED: " + id.to_upper())
+	_update_hud_all()
+
+
+# The superpowers system (v1.7.0): one entry point for every power.
+# A power only fires when it is unlocked (earned by clearing content)
+# and off cooldown. Each power id is also its input action name.
+func _use_power(id: String) -> void:
+	if state != "wave" and state != "roam":
+		return
+	if float(_power_cds.get(id, 0.0)) > 0.0:
+		return
+	if not has_power(id):
+		var nm := String((Powers.DEFS[id] as Dictionary).get("name", id)).to_upper()
+		_show_banner(nm + " LOCKED — " + Powers.unlock_hint(id))
+		return
+	_power_cds[id] = Powers.cooldown(id)
+	match id:
+		"fireball":
+			_throw_fireball()
+		_:
+			push_warning("No effect for power: " + id)
+
+
+func _throw_fireball() -> void:
+	var fb := Fireball.new()
+	fb.game = self
+	fb.position = player.global_position + Vector3(0, 1.5, 0)
+	fb.dir = -player.camera.global_transform.basis.z
+	add_child(fb)
+	AudioGen.play_shotgun(self)
+
+
+# Boss cutscenes (v1.7.0): letterbox bars + a caption card before and
+# after a boss. Skippable with jump; the game keeps running underneath.
+func _show_cutscene(caption: String) -> void:
+	_cutscene_top.visible = true
+	_cutscene_bottom.visible = true
+	_cutscene_caption.text = caption
+	_cutscene_caption.visible = true
+	_cutscene_t = 2.5
+
+
+func _hide_cutscene() -> void:
+	_cutscene_t = 0.0
+	_cutscene_top.visible = false
+	_cutscene_bottom.visible = false
+	_cutscene_caption.visible = false
+
+
+func _open_map() -> void:
+	_hide_panel(_pause_panel)
+	_show_panel(_map_overlay)
+	if _map_view != null:
+		_map_view.queue_redraw()
+
+
+func _close_map() -> void:
+	_hide_panel(_map_overlay)
+	_show_panel(_pause_panel)
 	_set_mouse_captured(false)
 	get_tree().paused = true
 	AudioGen.play_horn(self)
@@ -1037,6 +1288,8 @@ func _on_zombie_died(z: Zombie) -> void:
 	zombies.erase(z)
 	kills += 1
 	score += z.score_value
+	if String(level["layout"]) == "town":
+		_noise = minf(100.0, _noise + 6.0)
 	if z.token_min > 0:
 		var n := _rng.randi_range(z.token_min, z.token_max)
 		for i in range(n):
@@ -1249,6 +1502,29 @@ func _build_hud() -> void:
 	tl.add_child(_left_label)
 	_score_label = _hlabel("SCORE 0   KILLS 0", 22, Color("e8f5d8"))
 	tl.add_child(_score_label)
+	# Town-clear meter + Noise bar (Saints Row territory/notoriety).
+	# Only visible in the free-roam town.
+	var is_town := String(level["layout"]) == "town"
+	_town_label = _hlabel("TOWN CLEAR 0% — 0/8 DISTRICTS", 20, Color(1.0, 0.78, 0.15))
+	tl.add_child(_town_label)
+	var noise_row := HBoxContainer.new()
+	noise_row.add_theme_constant_override("separation", 8)
+	noise_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_noise_label = _hlabel("NOISE 0", 20, Color("ff9a3d"))
+	noise_row.add_child(_noise_label)
+	_noise_bar = ProgressBar.new()
+	_noise_bar.min_value = 0
+	_noise_bar.max_value = 100
+	_noise_bar.value = 0
+	_noise_bar.custom_minimum_size = Vector2(180, 20)
+	_noise_bar.show_percentage = false
+	_noise_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_noise_bar.add_theme_stylebox_override("background", _style(Color(0.08, 0.08, 0.08), Color("3a4a33"), 6, 1))
+	_noise_bar.add_theme_stylebox_override("fill", _style(Color("ff7a1a"), Color("ff7a1a"), 6, 0))
+	noise_row.add_child(_noise_bar)
+	tl.add_child(noise_row)
+	_town_label.visible = is_town
+	noise_row.visible = is_town
 	# Top-right: tokens, view, pause.
 	var tr := HBoxContainer.new()
 	tr.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -1306,6 +1582,71 @@ func _build_hud() -> void:
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.modulate.a = 0.0
 	hud.add_child(_banner)
+	# Power slots (bottom-center): one slot per power in the system,
+	# built from Powers.DEFS so a new power adds its own slot.
+	_power_slots = VBoxContainer.new()
+	_power_slots.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_power_slots.position = Vector2(-640, -70)
+	_power_slots.size = Vector2(1280, 60)
+	_power_slots.alignment = BoxContainer.ALIGNMENT_CENTER
+	_power_slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_power_slots)
+	for id in Powers.ids():
+		var pl := _hlabel("", 20, Color("ff9a3d"))
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_power_slots.add_child(pl)
+		_power_slot_labels[id] = pl
+	# Minimap (top-right, town only).
+	_minimap = TownMinimap.new()
+	_minimap.game = self
+	_minimap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_minimap.position = Vector2(-216, 72)
+	_minimap.size = Vector2(200, 200)
+	_minimap.visible = String(level["layout"]) == "town"
+	hud.add_child(_minimap)
+	# Boss cutscene letterbox + caption (hidden until a boss moment).
+	_cutscene_top = ColorRect.new()
+	_cutscene_top.color = Color(0, 0, 0, 1)
+	_cutscene_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_cutscene_top.custom_minimum_size = Vector2(0, 90)
+	_cutscene_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutscene_top.visible = false
+	hud.add_child(_cutscene_top)
+	_cutscene_bottom = ColorRect.new()
+	_cutscene_bottom.color = Color(0, 0, 0, 1)
+	_cutscene_bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_cutscene_bottom.custom_minimum_size = Vector2(0, 90)
+	_cutscene_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutscene_bottom.visible = false
+	hud.add_child(_cutscene_bottom)
+	_cutscene_caption = _hlabel("", 40, Color("e8f5d8"))
+	_cutscene_caption.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_cutscene_caption.position = Vector2(0, -110)
+	_cutscene_caption.size = Vector2(1280, 60)
+	_cutscene_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cutscene_caption.visible = false
+	hud.add_child(_cutscene_caption)
+	# Pause-menu map overlay (Saints Row pause map).
+	_map_overlay = _panel_center(Vector2(1020, 640))
+	var mvb := VBoxContainer.new()
+	mvb.add_theme_constant_override("separation", 10)
+	_map_overlay.add_child(mvb)
+	var mt := _hlabel("LA JARA — TOWN MAP", 32, Color("39ff6a"))
+	mt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mvb.add_child(mt)
+	_map_view = TownMinimap.new()
+	_map_view.game = self
+	_map_view.big = true
+	_map_view.custom_minimum_size = Vector2(980, 470)
+	mvb.add_child(_map_view)
+	var mlegend := _hlabel("GREEN YOU  •  RED ZOMBIES  •  TEAL TOWER (OPENCODE INC)  •  BROWN SHACK  •  GOLD TRACK LOT", 16, Color("9db38a"))
+	mlegend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mvb.add_child(mlegend)
+	var mclose := _hbutton("CLOSE MAP", 22)
+	mclose.custom_minimum_size = Vector2(240, 56)
+	mclose.pressed.connect(_close_map)
+	mvb.add_child(mclose)
+	_hide_panel(_map_overlay)
 	# Boss health bar, top-center, hidden until Gorethax rises.
 	_boss_box = VBoxContainer.new()
 	_boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -1471,6 +1812,10 @@ func _build_pause_panel() -> void:
 		_options_open = true
 	)
 	vb.add_child(opt_btn)
+	var map_btn := _hbutton("MAP", 24)
+	map_btn.custom_minimum_size = Vector2(320, 60)
+	map_btn.pressed.connect(_open_map)
+	vb.add_child(map_btn)
 	var quit_btn := _hbutton("QUIT TO TITLE", 24)
 	quit_btn.custom_minimum_size = Vector2(320, 60)
 	quit_btn.pressed.connect(_quit_to_title)
@@ -1540,13 +1885,33 @@ func _flash_damage() -> void:
 
 
 func _update_hud_all() -> void:
-	_wave_label.text = "WAVE %d / %d" % [wave, int(level["target_waves"])]
+	if String(level["layout"]) == "town":
+		_wave_label.text = "FREE ROAM — LA JARA"
+	else:
+		_wave_label.text = "WAVE %d / %d" % [wave, int(level["target_waves"])]
 	_left_label.text = "ZOMBIES: %d" % (spawn_queue + zombies.size())
 	_score_label.text = "SCORE %d   KILLS %d" % [score, kills]
 	_tokens_label.text = "TOKENS %d" % int(save_data["tokens"])
 	if _boss_bar != null and boss != null and boss.is_alive():
 		_boss_bar.max_value = boss.max_hp
 		_boss_bar.value = boss.hp
+	if _town_label != null:
+		var cleared := (save_data.get("districts_cleared", []) as Array).size()
+		_town_label.text = "TOWN CLEAR %d%% — %d/%d DISTRICTS" % [cleared * 100 / TOWN_DISTRICTS, cleared, TOWN_DISTRICTS]
+	if _noise_bar != null:
+		_noise_bar.value = _noise
+		_noise_label.text = "NOISE %d" % int(_noise)
+	for id in Powers.ids():
+		var l: Label = _power_slot_labels.get(id)
+		if l == null:
+			continue
+		var pdef: Dictionary = Powers.def(id)
+		var nm := String(pdef.get("name", id)).to_upper()
+		var key := String(pdef.get("key", "?"))
+		if has_power(id):
+			l.text = "%s [%s] — READY" % [nm, key] if float(_power_cds.get(id, 0.0)) <= 0.0 else "%s [%s] — ..." % [nm, key]
+		else:
+			l.text = "%s [%s] — LOCKED (%s)" % [nm, key, Powers.unlock_hint(id)]
 	_on_health_changed(player.health, player.max_health)
 
 
@@ -1596,6 +1961,7 @@ func toggle_pause() -> void:
 func resume_game() -> void:
 	get_tree().paused = false
 	_hide_panel(_pause_panel)
+	_hide_panel(_map_overlay)
 	_options.visible = false
 	_options_open = false
 	_shop.visible = false
@@ -1740,14 +2106,21 @@ func _process(delta: float) -> void:
 		return
 	if player == null or state == "over" or state == "complete":
 		return
+	# Cooldowns that tick in every live state.
+	for id in _power_cds.keys():
+		_power_cds[id] = maxf(0.0, float(_power_cds[id]) - delta)
+	if _cutscene_t > 0.0:
+		_cutscene_t -= delta
+		if _cutscene_t <= 0.0:
+			_hide_cutscene()
 	# Desktop top-down aim follows the mouse.
 	if player.view_mode == 2 and not touch_mode:
 		_set_aim_from_screen(get_viewport().get_mouse_position())
-	# Firing intent — only during a wave.
+	# Firing intent — only during a wave, or while free-roaming the town.
 	if touch_mode:
-		player.want_fire = (_fire_held or _aim_dragging) and state == "wave"
+		player.want_fire = (_fire_held or _aim_dragging) and (state == "wave" or state == "roam")
 	else:
-		player.want_fire = _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and state == "wave"
+		player.want_fire = _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (state == "wave" or state == "roam")
 	# Turrets fight on their own during a wave.
 	if state == "wave" and not _turrets.is_empty():
 		_fire_turrets(delta)
@@ -1765,6 +2138,16 @@ func _process(delta: float) -> void:
 		player.switch_weapon(3)
 	if Input.is_action_just_pressed("view_toggle"):
 		cycle_view()
+	for id in Powers.ids():
+		if Input.is_action_just_pressed(id):
+			_use_power(id)
+	if _cutscene_t > 0.0 and Input.is_action_just_pressed("jump"):
+		_hide_cutscene()
+	# Free roam: no waves, no breather — the town runs on its own clock.
+	if state == "roam":
+		_roam_tick(delta)
+		_update_hud_all()
+		return
 	# Breather countdown.
 	if state == "breather":
 		_breather_t -= delta

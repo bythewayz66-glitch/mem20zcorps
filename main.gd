@@ -57,6 +57,13 @@ func _ready() -> void:
 	var map_btn := _button("WORLD MAP", 32)
 	map_btn.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://world_map.tscn"))
 	vb.add_child(map_btn)
+	var roam_btn := _button("FREE ROAM — LA JARA", 32)
+	roam_btn.pressed.connect(func() -> void:
+		GameSave.launch_level = Levels.count() - 1
+		GameSave.launch_run = {}
+		get_tree().change_scene_to_file("res://game.tscn")
+	)
+	vb.add_child(roam_btn)
 	var opt_btn := _button("OPTIONS", 32)
 	opt_btn.pressed.connect(func() -> void: _options.visible = true)
 	vb.add_child(opt_btn)
