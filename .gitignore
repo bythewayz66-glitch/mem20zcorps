@@ -24,6 +24,12 @@
 # (dequant-56/57/58/59-*.glb, tools/dequantize_glb.py output) ARE
 # committed too — the manifest points at them, so a fresh clone needs
 # them to rebuild the real Floor 3 props instead of the box placeholders.
+# EXCEPTION 3 (Dec 8, 2026): the 6 dequantized go-kart sources
+# (dequant-90/91/92/93/94/95-*.glb) ARE committed too — same reason,
+# for the real track props instead of the box placeholders. NOTE: the
+# builder's manifest had these at scale 0.01 (wrong — the sources are
+# already in metres); the correct scale is 1.0, like all other track
+# pieces.
 /models/swap_src/
 
 # Test run logs

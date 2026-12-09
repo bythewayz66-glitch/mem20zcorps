@@ -4125,129 +4125,201 @@
   "bytes": 241264
  },
  "track_tyre_stack": {
+  "tris": 216,
+  "src_size": [
+   0.75,
+   1.11,
+   0.69
+  ],
+  "src_min": [
+   -0.38,
+   0.0,
+   -0.34
+  ],
+  "meshes": 5,
+  "nodes": 7,
   "size": [
-   0.8,
-   0.6,
-   0.8
+   0.75,
+   1.11,
+   0.69
   ],
   "min": [
-   -0.4,
-   0,
-   -0.4
+   -0.38,
+   0.0,
+   -0.34
   ],
   "max": [
-   0.4,
-   0.6,
-   0.4
+   0.38,
+   1.11,
+   0.34
   ],
-  "tris": 12,
   "problems": [],
-  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
-  "bytes": 1592
+  "src": "models/swap_src/dequant-90-tyre-stack.glb",
+  "bytes": 17932
  },
  "track_flag_post": {
+  "tris": 192,
+  "src_size": [
+   2.78,
+   3.1,
+   2.66
+  ],
+  "src_min": [
+   -1.21,
+   0.0,
+   -0.91
+  ],
+  "meshes": 5,
+  "nodes": 7,
   "size": [
-   0.3,
-   2.0,
-   0.3
+   2.78,
+   3.1,
+   2.66
   ],
   "min": [
-   -0.15,
-   0,
-   -0.15
+   -1.39,
+   0.0,
+   -1.33
   ],
   "max": [
-   0.15,
-   2.0,
-   0.15
+   1.39,
+   3.1,
+   1.33
   ],
-  "tris": 12,
   "problems": [],
-  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
-  "bytes": 1596
+  "src": "models/swap_src/dequant-91-flag-post.glb",
+  "bytes": 19108
  },
  "track_gokart_gantry": {
+  "tris": 520,
+  "src_size": [
+   10.3,
+   5.58,
+   0.9
+  ],
+  "src_min": [
+   -5.15,
+   -0.0,
+   -0.45
+  ],
+  "meshes": 6,
+  "nodes": 9,
+  "size": [
+   10.3,
+   5.58,
+   0.9
+  ],
+  "min": [
+   -5.15,
+   0.0,
+   -0.45
+  ],
+  "max": [
+   5.15,
+   5.58,
+   0.45
+  ],
+  "problems": [],
+  "src": "models/swap_src/dequant-92-gokart-gantry.glb",
+  "bytes": 43264
+ },
+ "track_kerb_section": {
+  "tris": 72,
+  "src_size": [
+   4.0,
+   0.09,
+   0.56
+  ],
+  "src_min": [
+   -2.0,
+   0.0,
+   -0.25
+  ],
+  "meshes": 2,
+  "nodes": 4,
   "size": [
    4.0,
-   3.0,
-   0.5
+   0.09,
+   0.56
   ],
   "min": [
    -2.0,
-   0,
-   -0.25
+   0.0,
+   -0.28
   ],
   "max": [
    2.0,
-   3.0,
-   0.25
+   0.09,
+   0.28
   ],
-  "tris": 12,
   "problems": [],
-  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
-  "bytes": 1604
- },
- "track_kerb_section": {
-  "size": [
-   2.0,
-   0.15,
-   0.3
-  ],
-  "min": [
-   -1.0,
-   0,
-   -0.15
-  ],
-  "max": [
-   1.0,
-   0.15,
-   0.15
-  ],
-  "tris": 12,
-  "problems": [],
-  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
-  "bytes": 1604
+  "src": "models/swap_src/dequant-93-kerb-section.glb",
+  "bytes": 8584
  },
  "track_bollard_cone": {
+  "tris": 92,
+  "src_size": [
+   0.46,
+   0.84,
+   0.46
+  ],
+  "src_min": [
+   -0.23,
+   0.0,
+   -0.23
+  ],
+  "meshes": 3,
+  "nodes": 5,
   "size": [
-   0.3,
-   0.5,
-   0.3
+   0.46,
+   0.84,
+   0.46
   ],
   "min": [
-   -0.15,
-   0,
-   -0.15
+   -0.23,
+   0.0,
+   -0.23
   ],
   "max": [
-   0.15,
-   0.5,
-   0.15
+   0.23,
+   0.84,
+   0.23
   ],
-  "tris": 12,
   "problems": [],
-  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
-  "bytes": 1604
+  "src": "models/swap_src/dequant-94-bollard-cone.glb",
+  "bytes": 11876
  },
  "track_apex_marker_cone": {
+  "tris": 60,
+  "src_size": [
+   0.34,
+   0.36,
+   0.34
+  ],
+  "src_min": [
+   -0.17,
+   0.0,
+   -0.17
+  ],
+  "meshes": 3,
+  "nodes": 5,
   "size": [
-   0.25,
-   0.35,
-   0.25
+   0.34,
+   0.36,
+   0.34
   ],
   "min": [
-   -0.125,
-   0,
-   -0.125
+   -0.17,
+   0.0,
+   -0.17
   ],
   "max": [
-   0.125,
-   0.35,
-   0.125
+   0.17,
+   0.36,
+   0.17
   ],
-  "tris": 12,
   "problems": [],
-  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
-  "bytes": 1616
+  "src": "models/swap_src/dequant-95-apex-cone.glb",
+  "bytes": 8800
  }
 }

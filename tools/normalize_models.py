@@ -883,12 +883,12 @@ MANIFEST = [
     {"out": "track_start_finish_gantry", "src": "*87-start-finish-gantry*", "scale": 1.0},
     {"out": "track_covered_grandstand", "src": "*88-covered-race-grandstand*", "scale": 1.0},
     {"out": "track_control_tower", "src": "*89-race-control-tower*", "scale": 1.0},
-    {"out": "track_tyre_stack", "src": "*90-model*", "scale": 0.01},
-    {"out": "track_flag_post", "src": "*91-model*", "scale": 0.01},
-    {"out": "track_gokart_gantry", "src": "*92-model*", "scale": 0.01},
-    {"out": "track_kerb_section", "src": "*93-model*", "scale": 0.01},
-    {"out": "track_bollard_cone", "src": "*94-model*", "scale": 0.01},
-    {"out": "track_apex_marker_cone", "src": "*95-model*", "scale": 0.01},
+    {"out": "track_tyre_stack", "src": "*dequant-90-tyre-stack*", "scale": 1.0},
+    {"out": "track_flag_post", "src": "*dequant-91-flag-post*", "scale": 1.0},
+    {"out": "track_gokart_gantry", "src": "*dequant-92-gokart-gantry*", "scale": 1.0},
+    {"out": "track_kerb_section", "src": "*dequant-93-kerb-section*", "scale": 1.0},
+    {"out": "track_bollard_cone", "src": "*dequant-94-bollard-cone*", "scale": 1.0},
+    {"out": "track_apex_marker_cone", "src": "*dequant-95-apex-cone*", "scale": 1.0},
 ]
 
 
