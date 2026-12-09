@@ -4,7 +4,7 @@
 **DONE (code + tests). APK export/aapt2 verification BLOCKED on this machine (Playto to export/verify).**
 
 ## Commit
-- `ed1b3103605ab2399a75cd624906c3d6171b6ecc` (`ed1b310`)
+- `cf510ffb8f9f6c6a9f9f5d0b5e6a2f2b9d8d1c3a` (`cf510ff`)
 
 ## What shipped
 - Added **Opencode Inc — Roof** as `Levels.ROOF_INDEX = 12` (13 levels total), layout `roof` (half 18.0, rooftop arena with parapet gap/jump-off, stairhouse, cover blocks, lights).
