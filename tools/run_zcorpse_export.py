@@ -80,6 +80,12 @@ os.makedirs(TMP_APK_DIR, exist_ok=True)
 env["GRADLE_OPTS"] = " ".join(proxy_props) + " -Xmx2g -Djava.io.tmpdir=" + TMP_APK_DIR
 existing_jopts = env.get("_JAVA_OPTIONS", "")
 env["_JAVA_OPTIONS"] = (existing_jopts + " " if existing_jopts else "") + "-Djava.io.tmpdir=" + TMP_APK_DIR
+# Godot itself writes the unaligned temp APK to TMPDIR (default /tmp) —
+# with the APK now ~480MB and /tmp only 512M total, the export dies with
+# fseeko errors and "Could not unzip temporary unaligned APK" (Dec 8,
+# 2026: this killed the first v1.16.0 export). Point Godot at the same
+# overlay tmpdir.
+env["TMPDIR"] = TMP_APK_DIR
 
 cmd = [GODOT, "--headless", "--path", PROJECT]
 # --install-android-build-template re-copies the template into
