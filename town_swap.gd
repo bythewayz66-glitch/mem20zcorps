@@ -57,7 +57,17 @@ const BUILDING_SWAPS := [
 const STANDALONE := [
 	{"model": "gas_station_monks", "kind": "ground", "pos": Vector3(-75.0, 0, 12.0), "rot": 0.0000, "w": 19.73, "d": 19.29, "h": 3.97},
 	{"model": "gas_station_vidonis", "kind": "ground", "pos": Vector3(-61.6, 0, 26.9), "rot": 0.0000, "w": 18.11, "d": 17.36, "h": 2.91, "hide": 14},
-	{"model": "gas_station_small", "kind": "ground", "pos": Vector3(110.0, 0, 60.0), "rot": 0.0000, "w": 11.19, "d": 5.30, "h": 3.74},
+	{"model": "gas_station_small", "kind": "ground", "pos": Vector3(130.0, 0, 90.0), "rot": 0.0000, "w": 11.19, "d": 5.30, "h": 3.74}, # moved off Track Lot (TRACK_POS 110,0,60) for race track (v1.16.0)
+	{"model": "track_checkpoint_arch", "kind": "ground", "pos": Vector3(110.0, 0, 52.0), "rot": 0.0000, "w": 13.80, "d": 1.40, "h": 6.85},
+	{"model": "track_grandstand", "kind": "ground", "pos": Vector3(124.0, 0, 60.0), "rot": -1.5708, "w": 5.70, "d": 12.80, "h": 6.10},
+	{"model": "track_pit_garage", "kind": "ground", "pos": Vector3(96.0, 0, 60.0), "rot": 1.5708, "w": 7.90, "d": 12.60, "h": 6.95},
+	{"model": "track_control_tower", "kind": "ground", "pos": Vector3(110.0, 0, 72.0), "rot": 0.0000, "w": 12.00, "d": 12.00, "h": 15.45},
+	{"model": "track_tyre_stack", "kind": "ground", "pos": Vector3(104.0, 0, 52.0), "rot": 0.0000, "w": 0.80, "d": 0.80, "h": 0.60},
+	{"model": "track_tyre_stack", "kind": "ground", "pos": Vector3(116.0, 0, 52.0), "rot": 0.0000, "w": 0.80, "d": 0.80, "h": 0.60},
+	{"model": "track_bollard_cone", "kind": "ground", "pos": Vector3(102.0, 0, 68.0), "rot": 0.0000, "w": 0.30, "d": 0.30, "h": 0.50},
+	{"model": "track_bollard_cone", "kind": "ground", "pos": Vector3(118.0, 0, 68.0), "rot": 0.0000, "w": 0.30, "d": 0.30, "h": 0.50},
+	{"model": "track_flag_post", "kind": "ground", "pos": Vector3(100.0, 0, 54.0), "rot": 0.0000, "w": 0.30, "d": 0.30, "h": 2.00},
+	{"model": "track_flag_post", "kind": "ground", "pos": Vector3(120.0, 0, 54.0), "rot": 0.0000, "w": 0.30, "d": 0.30, "h": 2.00},
 	{"model": "post_office_gary", "kind": "ground", "pos": Vector3(65.0, 0, 35.0), "rot": 0.0000, "w": 16.00, "d": 10.00, "h": 5.76},
 	{"model": "train_diesel", "kind": "ground", "pos": Vector3(-19.0, 0, -55.0), "rot": 2.9322, "w": 5.38, "d": 10.37, "h": 5.43},
 	{"model": "train_freight", "kind": "ground", "pos": Vector3(-21.0, 0, -45.0), "rot": 2.9322, "w": 5.38, "d": 10.37, "h": 5.30},

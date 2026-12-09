@@ -864,6 +864,31 @@ MANIFEST = [
     {"out": "security_locker", "src": "*60-locker*", "scale": 1.0},
     # 70: security light — already metre-scale.
     {"out": "security_light", "src": "*70-security-light*", "scale": 1.0},
+    # --- race track (v1.16.0) -------------------------------------------------
+    {"out": "track_straight", "src": "*71-race-track-straight*", "scale": 1.0},
+    {"out": "track_curve", "src": "*72-race-track-curve*", "scale": 1.0},
+    {"out": "track_banked_curve", "src": "*73-race-track-banked-curve*", "scale": 1.0},
+    {"out": "track_chicane", "src": "*74-race-track-chicane*", "scale": 1.0},
+    {"out": "track_start_finish", "src": "*75-race-track-start-finish*", "scale": 1.0},
+    {"out": "track_loop", "src": "*76-race-track-loop*", "scale": 1.0},
+    {"out": "track_jump_ramp", "src": "*77-race-track-jump-ramp*", "scale": 1.0},
+    {"out": "track_slope", "src": "*78-race-track-slope*", "scale": 1.0},
+    {"out": "track_bridge", "src": "*79-race-track-bridge*", "scale": 1.0},
+    {"out": "track_crossroads", "src": "*81-race-track-crossroads*", "scale": 1.0},
+    {"out": "track_tunnel", "src": "*82-race-track-tunnel*", "scale": 1.0},
+    {"out": "track_checkpoint_arch", "src": "*83-race-checkpoint-arch*", "scale": 1.0},
+    {"out": "track_grandstand", "src": "*84-race-grandstand*", "scale": 1.0},
+    {"out": "track_pit_garage", "src": "*85-race-pit-garage*", "scale": 1.0},
+    {"out": "track_pit_garage_block", "src": "*86-pit-garage-block*", "scale": 1.0},
+    {"out": "track_start_finish_gantry", "src": "*87-start-finish-gantry*", "scale": 1.0},
+    {"out": "track_covered_grandstand", "src": "*88-covered-race-grandstand*", "scale": 1.0},
+    {"out": "track_control_tower", "src": "*89-race-control-tower*", "scale": 1.0},
+    {"out": "track_tyre_stack", "src": "*90-model*", "scale": 0.01},
+    {"out": "track_flag_post", "src": "*91-model*", "scale": 0.01},
+    {"out": "track_gokart_gantry", "src": "*92-model*", "scale": 0.01},
+    {"out": "track_kerb_section", "src": "*93-model*", "scale": 0.01},
+    {"out": "track_bollard_cone", "src": "*94-model*", "scale": 0.01},
+    {"out": "track_apex_marker_cone", "src": "*95-model*", "scale": 0.01},
 ]
 
 

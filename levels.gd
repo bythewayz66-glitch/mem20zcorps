@@ -6,12 +6,15 @@ extends RefCounted
 ## Levels 7-10 are the tower interior (v1.11.0-v1.15.0): clear-out floors,
 ## not wave levels — they are entered from the town streets, never from
 ## the world map (world_map.gd only lists levels 0-5).
+## Level 11 is the drivable race track course (v1.16.0), entered from the
+## town Track Lot — on foot in this build (driving locked).
 
 const TOWN_INDEX := 5
 const TOWER_F1_INDEX := 6
 const TOWER_F2_INDEX := 7
 const TOWER_F3_INDEX := 8
 const TOWER_F4_INDEX := 9
+const TRACK_INDEX := 10
 
 const LEVELS: Array = [
 	{
@@ -113,6 +116,16 @@ const LEVELS: Array = [
 		"fog": Color(0.05, 0.04, 0.05), "fog_density": 0.008,
 		"sky_top": Color(0.02, 0.01, 0.03), "sky_horizon": Color(0.10, 0.08, 0.10),
 		"moon": Color(0.9, 0.82, 0.65), "ground": Color(0.13, 0.11, 0.12),
+	},
+	{
+		"name": "La Jara Race Track", "short": "Race Track",
+		"desc": "The drivable course. Driving arrives with the car build — on foot for now.",
+		"layout": "track", "target_waves": 0,
+		"count_mul": 1.0, "hp_mul": 1.0, "speed_mul": 1.0,
+		"half": 60.0, "fence": false,
+		"fog": Color(0.06, 0.07, 0.09), "fog_density": 0.008,
+		"sky_top": Color(0.02, 0.03, 0.08), "sky_horizon": Color(0.18, 0.20, 0.28),
+		"moon": Color(0.8, 0.85, 1.0), "ground": Color(0.10, 0.12, 0.09),
 	},
 ]
 

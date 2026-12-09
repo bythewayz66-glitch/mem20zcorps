@@ -3529,5 +3529,725 @@
   "problems": [],
   "src": "models/swap_src/browser-download-20261208T193117.681223072Z-70-security-light.glb",
   "bytes": 144732
+ },
+ "track_straight": {
+  "tris": 406,
+  "src_size": [
+   11.98,
+   0.19,
+   12.0
+  ],
+  "src_min": [
+   -5.99,
+   0.0,
+   -6.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   11.98,
+   0.19,
+   12.0
+  ],
+  "min": [
+   -5.99,
+   0.0,
+   -6.0
+  ],
+  "max": [
+   5.99,
+   0.19,
+   6.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193201.694977265Z-71-race-track-straight.glb",
+  "bytes": 60712
+ },
+ "track_curve": {
+  "tris": 4014,
+  "src_size": [
+   23.99,
+   0.19,
+   23.99
+  ],
+  "src_min": [
+   -12.0,
+   0.0,
+   -11.99
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   23.99,
+   0.19,
+   23.99
+  ],
+  "min": [
+   -11.99,
+   0.0,
+   -11.99
+  ],
+  "max": [
+   11.99,
+   0.19,
+   11.99
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193240.525388703Z-72-race-track-curve.glb",
+  "bytes": 156696
+ },
+ "track_banked_curve": {
+  "tris": 4998,
+  "src_size": [
+   23.99,
+   2.93,
+   23.99
+  ],
+  "src_min": [
+   -12.0,
+   0.0,
+   -11.99
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   23.99,
+   2.93,
+   23.99
+  ],
+  "min": [
+   -11.99,
+   0.0,
+   -11.99
+  ],
+  "max": [
+   11.99,
+   2.93,
+   11.99
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193318.422136564Z-73-race-track-banked-curve.glb",
+  "bytes": 236372
+ },
+ "track_chicane": {
+  "tris": 4998,
+  "src_size": [
+   35.98,
+   0.19,
+   24.0
+  ],
+  "src_min": [
+   -17.99,
+   0.0,
+   -12.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   35.98,
+   0.19,
+   24.0
+  ],
+  "min": [
+   -17.99,
+   0.0,
+   -12.0
+  ],
+  "max": [
+   17.99,
+   0.19,
+   12.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193433.175605654Z-74-race-track-chicane.glb",
+  "bytes": 189036
+ },
+ "track_start_finish": {
+  "tris": 1118,
+  "src_size": [
+   11.98,
+   6.6,
+   12.0
+  ],
+  "src_min": [
+   -5.99,
+   0.0,
+   -6.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   11.98,
+   6.6,
+   12.0
+  ],
+  "min": [
+   -5.99,
+   0.0,
+   -6.0
+  ],
+  "max": [
+   5.99,
+   6.6,
+   6.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193538.825362964Z-75-race-track-start-finish.glb",
+  "bytes": 170220
+ },
+ "track_loop": {
+  "tris": 10370,
+  "src_size": [
+   23.98,
+   14.7,
+   24.0
+  ],
+  "src_min": [
+   -11.99,
+   0.0,
+   -12.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   23.98,
+   14.7,
+   24.0
+  ],
+  "min": [
+   -11.99,
+   0.0,
+   -12.0
+  ],
+  "max": [
+   11.99,
+   14.7,
+   12.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193647.759033620Z-76-race-track-loop.glb",
+  "bytes": 393624
+ },
+ "track_jump_ramp": {
+  "tris": 422,
+  "src_size": [
+   11.98,
+   1.54,
+   12.0
+  ],
+  "src_min": [
+   -5.99,
+   0.0,
+   -6.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   11.98,
+   1.54,
+   12.0
+  ],
+  "min": [
+   -5.99,
+   0.0,
+   -6.0
+  ],
+  "max": [
+   5.99,
+   1.54,
+   6.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193818.719656767Z-77-race-track-jump-ramp.glb",
+  "bytes": 72112
+ },
+ "track_slope": {
+  "tris": 3358,
+  "src_size": [
+   11.98,
+   3.19,
+   24.0
+  ],
+  "src_min": [
+   -5.99,
+   0.0,
+   -12.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   11.98,
+   3.19,
+   24.0
+  ],
+  "min": [
+   -5.99,
+   0.0,
+   -12.0
+  ],
+  "max": [
+   5.99,
+   3.19,
+   12.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193904.258438408Z-78-race-track-slope.glb",
+  "bytes": 185600
+ },
+ "track_bridge": {
+  "tris": 606,
+  "src_size": [
+   10.7,
+   4.04,
+   12.0
+  ],
+  "src_min": [
+   -5.35,
+   0.0,
+   -6.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   10.7,
+   4.04,
+   12.0
+  ],
+  "min": [
+   -5.35,
+   0.0,
+   -6.0
+  ],
+  "max": [
+   5.35,
+   4.04,
+   6.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193944.385304722Z-79-race-track-bridge.glb",
+  "bytes": 86100
+ },
+ "track_crossroads": {
+  "tris": 422,
+  "src_size": [
+   12.0,
+   0.19,
+   12.0
+  ],
+  "src_min": [
+   -6.0,
+   0.0,
+   -6.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   12.0,
+   0.19,
+   12.0
+  ],
+  "min": [
+   -6.0,
+   0.0,
+   -6.0
+  ],
+  "max": [
+   6.0,
+   0.19,
+   6.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T194352.885792427Z-81-race-track-crossroads.glb",
+  "bytes": 83332
+ },
+ "track_tunnel": {
+  "tris": 1266,
+  "src_size": [
+   12.0,
+   6.02,
+   12.0
+  ],
+  "src_min": [
+   -6.0,
+   0.0,
+   -6.0
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   12.0,
+   6.02,
+   12.0
+  ],
+  "min": [
+   -6.0,
+   0.0,
+   -6.0
+  ],
+  "max": [
+   6.0,
+   6.02,
+   6.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T194453.500896014Z-82-race-track-tunnel.glb",
+  "bytes": 142552
+ },
+ "track_checkpoint_arch": {
+  "tris": 2708,
+  "src_size": [
+   13.8,
+   6.85,
+   1.4
+  ],
+  "src_min": [
+   -6.9,
+   0.0,
+   -0.7
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   13.8,
+   6.85,
+   1.4
+  ],
+  "min": [
+   -6.9,
+   0.0,
+   -0.7
+  ],
+  "max": [
+   6.9,
+   6.85,
+   0.7
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T194548.597152673Z-83-race-checkpoint-arch.glb",
+  "bytes": 90264
+ },
+ "track_grandstand": {
+  "tris": 1160,
+  "src_size": [
+   12.8,
+   6.1,
+   5.7
+  ],
+  "src_min": [
+   -6.4,
+   0.0,
+   -2.85
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   12.8,
+   6.1,
+   5.7
+  ],
+  "min": [
+   -6.4,
+   0.0,
+   -2.85
+  ],
+  "max": [
+   6.4,
+   6.1,
+   2.85
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T194647.753095138Z-84-race-grandstand.glb",
+  "bytes": 108280
+ },
+ "track_pit_garage": {
+  "tris": 723,
+  "src_size": [
+   12.6,
+   6.95,
+   7.9
+  ],
+  "src_min": [
+   -6.3,
+   0.0,
+   -3.95
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   12.6,
+   6.95,
+   7.9
+  ],
+  "min": [
+   -6.3,
+   0.0,
+   -3.95
+  ],
+  "max": [
+   6.3,
+   6.95,
+   3.95
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T194734.872256981Z-85-race-pit-garage.glb",
+  "bytes": 88216
+ },
+ "track_pit_garage_block": {
+  "tris": 2634,
+  "src_size": [
+   54.0,
+   12.72,
+   27.9
+  ],
+  "src_min": [
+   -27.0,
+   0.0,
+   -10.9
+  ],
+  "meshes": 6,
+  "nodes": 7,
+  "size": [
+   54.0,
+   12.72,
+   27.9
+  ],
+  "min": [
+   -27.0,
+   0.0,
+   -13.95
+  ],
+  "max": [
+   27.0,
+   12.72,
+   13.95
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T194836.299449410Z-86-pit-garage-block.glb",
+  "bytes": 359748
+ },
+ "track_start_finish_gantry": {
+  "tris": 2672,
+  "src_size": [
+   24.0,
+   7.82,
+   32.0
+  ],
+  "src_min": [
+   -12.0,
+   0.0,
+   -16.0
+  ],
+  "meshes": 4,
+  "nodes": 5,
+  "size": [
+   24.0,
+   7.82,
+   32.0
+  ],
+  "min": [
+   -12.0,
+   0.0,
+   -16.0
+  ],
+  "max": [
+   12.0,
+   7.82,
+   16.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T195051.988540390Z-87-start-finish-gantry.glb",
+  "bytes": 389188
+ },
+ "track_covered_grandstand": {
+  "tris": 3937,
+  "src_size": [
+   66.0,
+   23.47,
+   25.0
+  ],
+  "src_min": [
+   -33.0,
+   0.0,
+   -14.0
+  ],
+  "meshes": 2,
+  "nodes": 3,
+  "size": [
+   66.0,
+   23.47,
+   25.0
+  ],
+  "min": [
+   -33.0,
+   0.0,
+   -12.5
+  ],
+  "max": [
+   33.0,
+   23.47,
+   12.5
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T195202.755008499Z-88-covered-race-grandstand.glb",
+  "bytes": 331236
+ },
+ "track_control_tower": {
+  "tris": 136,
+  "src_size": [
+   12.0,
+   15.45,
+   12.0
+  ],
+  "src_min": [
+   -6.0,
+   0.0,
+   -6.0
+  ],
+  "meshes": 3,
+  "nodes": 4,
+  "size": [
+   12.0,
+   15.45,
+   12.0
+  ],
+  "min": [
+   -6.0,
+   0.0,
+   -6.0
+  ],
+  "max": [
+   6.0,
+   15.45,
+   6.0
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T195254.984025287Z-89-race-control-tower.glb",
+  "bytes": 241264
+ },
+ "track_tyre_stack": {
+  "size": [
+   0.8,
+   0.6,
+   0.8
+  ],
+  "min": [
+   -0.4,
+   0,
+   -0.4
+  ],
+  "max": [
+   0.4,
+   0.6,
+   0.4
+  ],
+  "tris": 12,
+  "problems": [],
+  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
+  "bytes": 1592
+ },
+ "track_flag_post": {
+  "size": [
+   0.3,
+   2.0,
+   0.3
+  ],
+  "min": [
+   -0.15,
+   0,
+   -0.15
+  ],
+  "max": [
+   0.15,
+   2.0,
+   0.15
+  ],
+  "tris": 12,
+  "problems": [],
+  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
+  "bytes": 1596
+ },
+ "track_gokart_gantry": {
+  "size": [
+   4.0,
+   3.0,
+   0.5
+  ],
+  "min": [
+   -2.0,
+   0,
+   -0.25
+  ],
+  "max": [
+   2.0,
+   3.0,
+   0.25
+  ],
+  "tris": 12,
+  "problems": [],
+  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
+  "bytes": 1604
+ },
+ "track_kerb_section": {
+  "size": [
+   2.0,
+   0.15,
+   0.3
+  ],
+  "min": [
+   -1.0,
+   0,
+   -0.15
+  ],
+  "max": [
+   1.0,
+   0.15,
+   0.15
+  ],
+  "tris": 12,
+  "problems": [],
+  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
+  "bytes": 1604
+ },
+ "track_bollard_cone": {
+  "size": [
+   0.3,
+   0.5,
+   0.3
+  ],
+  "min": [
+   -0.15,
+   0,
+   -0.15
+  ],
+  "max": [
+   0.15,
+   0.5,
+   0.15
+  ],
+  "tris": 12,
+  "problems": [],
+  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
+  "bytes": 1604
+ },
+ "track_apex_marker_cone": {
+  "size": [
+   0.25,
+   0.35,
+   0.25
+  ],
+  "min": [
+   -0.125,
+   0,
+   -0.125
+  ],
+  "max": [
+   0.125,
+   0.35,
+   0.125
+  ],
+  "tris": 12,
+  "problems": [],
+  "src": "models/swap_src/(box fallback - original KHR_mesh_quantization GLB not importable in Godot 4.7.2)",
+  "bytes": 1616
  }
 }

@@ -190,6 +190,14 @@ func _ready() -> void:
 		wave = 1
 		_spawn_tower_floor()
 		_show_banner("OPENCODE INC — FLOOR %d" % _tower_floor)
+	elif String(level["layout"]) == "track":
+		# Race track course (v1.16.0): entered on foot from town. Driving
+		# is locked in this build — no drivable vehicle/physics/car select.
+		state = "track"
+		score = 0
+		kills = 0
+		wave = 1
+		_show_banner("RACE TRACK — DRIVING LOCKED")
 	else:
 		_apply_home_upgrades()
 		# Resume a saved run, or start fresh.
@@ -436,6 +444,8 @@ func _build_arena() -> void:
 			_build_town()
 		"tower":
 			_build_tower_floor()
+		"track":
+			_build_track_course()
 
 
 func _build_fence() -> void:
@@ -2204,6 +2214,12 @@ func _roam_tick(delta: float) -> void:
 		_show_prompt("ENTER OPENCODE INC — FLOOR %d  [E]" % next_floor, "enter_tower")
 	elif _prompt_action == "enter_tower":
 		_hide_prompt()
+	# Race track entry (v1.16.0): on-foot course entry. Driving locked.
+	var track_entry := TOWN_TRACK_POS + Vector3(0, 0, -10.0)
+	if player != null and player.global_position.distance_to(track_entry) < TowerData.DOOR_RANGE:
+		_show_prompt("RACE TRACK — ENTER  [E]  (DRIVING LOCKED)", "enter_track")
+	elif _prompt_action == "enter_track":
+		_hide_prompt()
 
 
 # ---------------------------------------------------------------- tower side quest (v1.11.0)
@@ -2275,6 +2291,110 @@ func _exit_tower() -> void:
 	_fade_out_and_change_scene()
 
 
+func _enter_track() -> void:
+	if state != "roam":
+		return
+	GameSave.launch_level = Levels.TRACK_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _exit_track() -> void:
+	if state != "track":
+		return
+	GameSave.launch_level = Levels.TOWN_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _track_tick(delta: float) -> void:
+	# On-foot only in this build. Driving locked.
+	var exit_pos := Vector3(0, 0, arena_half - 2.0)
+	if player != null and player.global_position.distance_to(exit_pos) < TowerData.DOOR_RANGE:
+		_show_prompt("LEAVE TRACK  [E]  (DRIVING ARRIVES WITH CAR BUILD)", "exit_track")
+	elif _prompt_action == "exit_track":
+		_hide_prompt()
+
+
+func _build_track_course() -> void:
+	# Drivable course (v1.16.0): own larger space, entered on foot.
+	# Driving/vehicle/physics are LOCKED in this build.
+	var h := arena_half
+	var ground_mat := _mat(Color(0.16, 0.18, 0.14))
+	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), ground_mat, false)
+	# Boundary walls
+	var wall_mat := _mat(Color(0.20, 0.22, 0.24))
+	_box(self, Vector3(h * 2, 2.0, 0.4), Vector3(0, 1.0, -h), wall_mat, true)
+	_box(self, Vector3(h * 2, 2.0, 0.4), Vector3(0, 1.0, h), wall_mat, true)
+	_box(self, Vector3(0.4, 2.0, h * 2), Vector3(-h, 1.0, 0), wall_mat, true)
+	_box(self, Vector3(0.4, 2.0, h * 2), Vector3(h, 1.0, 0), wall_mat, true)
+
+	var sign := Label3D.new()
+	sign.text = "RACE TRACK — DRIVING LOCKED\nDRIVING ARRIVES WITH THE CAR BUILD"
+	sign.font_size = 96
+	sign.pixel_size = 0.01
+	sign.position = Vector3(0, 4.0, -10)
+	sign.modulate = Color(1.0, 0.85, 0.2)
+	add_child(sign)
+
+	# Simple course layout from track kit pieces.
+	var start_finish := _kilnz_instance("res://models/swap/track_start_finish.glb", self, Vector3(0, 0, 20))
+	if start_finish != null:
+		start_finish.name = "TrackStartFinish"
+	var straight1 := _kilnz_instance("res://models/swap/track_straight.glb", self, Vector3(0, 0, -4))
+	if straight1 != null:
+		straight1.name = "TrackStraight"
+	var straight2 := _kilnz_instance("res://models/swap/track_straight.glb", self, Vector3(0, 0, -28))
+	if straight2 != null:
+		straight2.name = "TrackStraight2"
+	var curve1 := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(24, 0, -40))
+	if curve1 != null:
+		curve1.name = "TrackCurve"
+		curve1.rotation.y = PI / 2.0
+	var curve2 := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(24, 0, 32))
+	if curve2 != null:
+		curve2.name = "TrackCurve2"
+		curve2.rotation.y = PI
+	var chicane := _kilnz_instance("res://models/swap/track_chicane.glb", self, Vector3(-24, 0, 0))
+	if chicane != null:
+		chicane.name = "TrackChicane"
+	var bridge := _kilnz_instance("res://models/swap/track_bridge.glb", self, Vector3(-24, 0, -28))
+	if bridge != null:
+		bridge.name = "TrackBridge"
+	var slope := _kilnz_instance("res://models/swap/track_slope.glb", self, Vector3(-24, 0, 28))
+	if slope != null:
+		slope.name = "TrackSlope"
+	var arch := _kilnz_instance("res://models/swap/track_checkpoint_arch.glb", self, Vector3(0, 0, 8))
+	if arch != null:
+		arch.name = "TrackCheckpointArch"
+	var gantry := _kilnz_instance("res://models/swap/track_gokart_gantry.glb", self, Vector3(0, 0, 20))
+	if gantry != null:
+		gantry.name = "TrackGantry"
+	var tyre1 := _kilnz_instance("res://models/swap/track_tyre_stack.glb", self, Vector3(3.5, 0, 20))
+	if tyre1 != null:
+		tyre1.name = "TrackTyreStack"
+	var tyre2 := _kilnz_instance("res://models/swap/track_tyre_stack.glb", self, Vector3(-3.5, 0, 20))
+	if tyre2 != null:
+		tyre2.name = "TrackTyreStack2"
+	var cone1 := _kilnz_instance("res://models/swap/track_bollard_cone.glb", self, Vector3(2.0, 0, 14))
+	if cone1 != null:
+		cone1.name = "TrackCone"
+	var cone2 := _kilnz_instance("res://models/swap/track_bollard_cone.glb", self, Vector3(-2.0, 0, 14))
+	if cone2 != null:
+		cone2.name = "TrackCone2"
+	# Entry marker near south end.
+	var entry_sign := Label3D.new()
+	entry_sign.text = "COURSE ENTRY (ON FOOT)"
+	entry_sign.font_size = 64
+	entry_sign.pixel_size = 0.01
+	entry_sign.position = Vector3(0, 2.5, h - 3.0)
+	entry_sign.modulate = Color(0.7, 1.0, 0.8)
+	add_child(entry_sign)
+	# Lights
+	for lp in [Vector3(-20, 6, -20), Vector3(20, 6, -20), Vector3(-20, 6, 20), Vector3(20, 6, 20), Vector3(0, 6, 0)]:
+		_porch_lights.append(_light(self, lp, Color(1.0, 0.95, 0.85), 2.0, 30.0))
+
+
 func _fade_out_and_change_scene() -> void:
 	_fade_to(1.0, 0.4)
 	await get_tree().create_timer(0.45).timeout
@@ -2313,6 +2433,10 @@ func _do_prompt_action() -> void:
 			_enter_tower()
 		"exit_tower":
 			_exit_tower()
+		"enter_track":
+			_enter_track()
+		"exit_track":
+			_exit_track()
 
 
 func has_power(id: String) -> bool:
@@ -3403,6 +3527,10 @@ func _process(delta: float) -> void:
 	# Tower floor: no waves, no breather — clear the floor, then leave.
 	if state == "tower":
 		_tower_tick(delta)
+		_update_hud_all()
+		return
+	if state == "track":
+		_track_tick(delta)
 		_update_hud_all()
 		return
 	# Breather countdown.
