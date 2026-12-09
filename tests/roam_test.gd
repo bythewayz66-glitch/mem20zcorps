@@ -66,7 +66,7 @@ func _count_fireballs(game: Game) -> int:
 
 func _init() -> void:
 	# 1. The town is level 6 in the list (tower floors appended after).
-	_check("Levels.count() == 11 (track added)", Levels.count() == 11)
+	_check("Levels.count() == 12 (floor 5 added)", Levels.count() == 12)
 	var town: Dictionary = Levels.get_level(5)
 	_check("town layout is 'town'", String(town["layout"]) == "town")
 	_check("town half is 150 (real La Jara, 10x area)", float(town["half"]) == 150.0)

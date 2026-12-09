@@ -4321,5 +4321,269 @@
   "problems": [],
   "src": "models/swap_src/dequant-95-apex-cone.glb",
   "bytes": 8800
+ },
+ "monster_skeleton": {
+  "tris": 12482,
+  "src_size": [
+   43.87,
+   72.11,
+   55.97
+  ],
+  "src_min": [
+   -28.76,
+   -0.62,
+   -18.53
+  ],
+  "meshes": 1,
+  "nodes": 75,
+  "size": [
+   1.23,
+   2.02,
+   1.57
+  ],
+  "min": [
+   -0.61,
+   0.0,
+   -0.78
+  ],
+  "max": [
+   0.61,
+   2.02,
+   0.78
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T212328.000258035Z-0-skeleton_zombie.glb",
+  "bytes": 2227428
+ },
+ "monster_bone_warrior": {
+  "tris": 4996,
+  "src_size": [
+   2.62,
+   2.38,
+   0.65
+  ],
+  "src_min": [
+   -1.31,
+   0.0,
+   -0.33
+  ],
+  "meshes": 13,
+  "nodes": 37,
+  "size": [
+   2.62,
+   2.38,
+   0.65
+  ],
+  "min": [
+   -1.31,
+   0.0,
+   -0.33
+  ],
+  "max": [
+   1.31,
+   2.38,
+   0.33
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192910.139056609Z-67-bone-warrior-3a0f95.glb",
+  "bytes": 1416316
+ },
+ "monster_bones_set": {
+  "tris": 9952,
+  "src_size": [
+   1.89,
+   0.17,
+   1.0
+  ],
+  "src_min": [
+   -1.36,
+   -0.08,
+   -0.44
+  ],
+  "meshes": 8,
+  "nodes": 20,
+  "size": [
+   1.89,
+   0.17,
+   1.0
+  ],
+  "min": [
+   -0.95,
+   0.0,
+   -0.5
+  ],
+  "max": [
+   0.95,
+   0.17,
+   0.5
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192606.992119560Z-62-low-poly_stylized_bones_set__bone_prop_pack.glb",
+  "bytes": 430164
+ },
+ "monster_cage_skeleton": {
+  "tris": 462,
+  "src_size": [
+   1.18,
+   2.86,
+   1.29
+  ],
+  "src_min": [
+   -0.63,
+   -0.44,
+   -0.95
+  ],
+  "meshes": 2,
+  "nodes": 8,
+  "size": [
+   1.18,
+   2.86,
+   1.29
+  ],
+  "min": [
+   -0.59,
+   0.0,
+   -0.65
+  ],
+  "max": [
+   0.59,
+   2.86,
+   0.65
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192541.681908846Z-61-low_poly_skeleton_in_cage.glb",
+  "bytes": 53620
+ },
+ "monster_containment_cell": {
+  "tris": 1680,
+  "src_size": [
+   2.75,
+   2.74,
+   2.5
+  ],
+  "src_min": [
+   -1.25,
+   0.0,
+   -1.25
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   2.75,
+   2.74,
+   2.5
+  ],
+  "min": [
+   -1.38,
+   0.0,
+   -1.25
+  ],
+  "max": [
+   1.38,
+   2.74,
+   1.25
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192641.378050649Z-63-containment-cell.glb",
+  "bytes": 302104
+ },
+ "monster_stasis_tube": {
+  "tris": 7074,
+  "src_size": [
+   1.24,
+   2.75,
+   1.29
+  ],
+  "src_min": [
+   -0.62,
+   0.0,
+   -0.62
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   1.24,
+   2.75,
+   1.29
+  ],
+  "min": [
+   -0.62,
+   0.0,
+   -0.64
+  ],
+  "max": [
+   0.62,
+   2.75,
+   0.64
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192717.760929854Z-64-stasis-tube.glb",
+  "bytes": 418352
+ },
+ "monster_specimen_tank": {
+  "tris": 4522,
+  "src_size": [
+   0.9,
+   2.0,
+   1.04
+  ],
+  "src_min": [
+   -0.45,
+   0.0,
+   -0.52
+  ],
+  "meshes": 2,
+  "nodes": 3,
+  "size": [
+   0.9,
+   2.0,
+   1.04
+  ],
+  "min": [
+   -0.45,
+   0.0,
+   -0.52
+  ],
+  "max": [
+   0.45,
+   2.0,
+   0.52
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192803.032714395Z-65-specimen-tank.glb",
+  "bytes": 393032
+ },
+ "monster_specimen_rack": {
+  "tris": 11264,
+  "src_size": [
+   1.28,
+   1.92,
+   0.52
+  ],
+  "src_min": [
+   -0.64,
+   0.0,
+   -0.26
+  ],
+  "meshes": 1,
+  "nodes": 2,
+  "size": [
+   1.28,
+   1.92,
+   0.52
+  ],
+  "min": [
+   -0.64,
+   0.0,
+   -0.26
+  ],
+  "max": [
+   0.64,
+   1.92,
+   0.26
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192847.614980832Z-66-specimen-rack.glb",
+  "bytes": 428256
  }
 }

@@ -207,6 +207,34 @@ func make_board() -> void:
 	tie.name = "BoardTie"
 
 
+# Monsters (tower floor 5, v1.17.0): lab-made skeleton monsters.
+# Uses the normalized skeleton_zombie GLB as the visual base (Jesse-picked).
+# Call after _ready.
+func make_monster() -> void:
+	# Hide default humanoid box parts; keep logic/node alive.
+	for n in [_torso, _head, _arm_l, _arm_r, _leg_l, _leg_r]:
+		if n != null:
+			n.visible = false
+	# Hide eye spheres (direct children added in _build_model).
+	for c in get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is SphereMesh:
+			(c as MeshInstance3D).visible = false
+	var skel := _kilnz_part("res://models/swap/monster_skeleton.glb", self, null, {})
+	if skel != null:
+		skel.name = "MonsterSkeleton"
+		skel.scale = Vector3(1.0, 1.0, 1.0)
+		skel.rotation.y = PI
+	scale = Vector3(1.0, 1.0, 1.0)
+	# Green lab glow marker on the monster (emissive chest tint).
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.albedo_color = Color(0.2, 0.8, 0.25)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(0.2, 1.0, 0.3)
+	glow_mat.emission_energy_multiplier = 1.5
+	var glow := _box(Vector3(0.18, 0.18, 0.18), Vector3(0, 1.0, 0.25), glow_mat)
+	glow.name = "MonsterGlow"
+
+
 func is_alive() -> bool:
 	return alive and state != "dying"
 

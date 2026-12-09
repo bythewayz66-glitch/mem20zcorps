@@ -156,7 +156,9 @@ func _ready() -> void:
 	# Tower floor must be known BEFORE _build_arena: the builder picks
 	# the floor layout from it (v1.13.0 floor-2 ordering bug).
 	if String(level["layout"]) == "tower":
-		if level_index == Levels.TOWER_F4_INDEX:
+		if level_index == Levels.TOWER_F5_INDEX:
+			_tower_floor = 5
+		elif level_index == Levels.TOWER_F4_INDEX:
 			_tower_floor = 4
 		elif level_index == Levels.TOWER_F3_INDEX:
 			_tower_floor = 3
@@ -562,6 +564,9 @@ func _build_interior() -> void:
 
 
 func _build_tower_floor() -> void:
+	if _tower_floor == 5:
+		_build_tower_floor5()
+		return
 	if _tower_floor == 4:
 		_build_tower_floor4()
 		return
@@ -742,6 +747,153 @@ func _build_tower_floor2() -> void:
 	# Cool ceiling lights.
 	for lp in [Vector3(-7, 3.2, -6), Vector3(7, 3.2, -6), Vector3(-7, 3.2, 6), Vector3(7, 3.2, 6)]:
 		_porch_lights.append(_light(self, lp, Color(0.9, 0.95, 1.0), 1.6, 14.0))
+
+
+# Tower floor 5 (v1.17.0): 30x30 m monster lair. Lab-made monsters,
+# cages, chains, lab equipment, broken containment, bones, green glow.
+# 8 caged monsters sit dormant in cage props until player approaches.
+# Roof door is locked until the roof ships.
+func _build_tower_floor5() -> void:
+	var h := arena_half
+	var wall_mat := _mat(Color(0.10, 0.12, 0.10))
+	var floor_mat := _mat(Color(0.10, 0.12, 0.10))
+	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), floor_mat, false)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, -h), wall_mat, true)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, h), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(-h, 2.0, 0), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(h, 2.0, 0), wall_mat, true)
+	# Entry door (south, sealed) and stairwell door (north, the way out).
+	var door_mat := _mat(Color(0.09, 0.31, 0.23))
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, h - 0.25), door_mat, false)
+	var stair_mat := _mat(Color(0.55, 0.55, 0.58), 0.4, 0.7)
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, -h + 0.25), stair_mat, false)
+	var stair_sign := Label3D.new()
+	stair_sign.text = "STAIRWELL"
+	stair_sign.font_size = 96
+	stair_sign.pixel_size = 0.008
+	stair_sign.position = Vector3(0, 3.4, -h + 0.35)
+	stair_sign.modulate = Color(1.0, 0.8, 0.3)
+	add_child(stair_sign)
+	var floor_sign := Label3D.new()
+	floor_sign.text = "OPENCODE INC — FLOOR 5"
+	floor_sign.font_size = 96
+	floor_sign.pixel_size = 0.008
+	floor_sign.position = Vector3(0, 3.4, h - 0.35)
+	floor_sign.rotation.y = PI
+	floor_sign.modulate = Color(0.6, 0.95, 0.85)
+	add_child(floor_sign)
+	# Roof door (east wall): locked until roof ships.
+	_box(self, Vector3(0.25, 3.0, 2.4), Vector3(h - 0.25, 1.5, 0), stair_mat, false)
+	var roof_sign := Label3D.new()
+	roof_sign.text = "ROOF — LOCKED"
+	roof_sign.font_size = 96
+	roof_sign.pixel_size = 0.008
+	roof_sign.position = Vector3(h - 0.35, 3.4, 0)
+	roof_sign.rotation.y = -PI / 2.0
+	roof_sign.modulate = Color(1.0, 0.5, 0.3)
+	add_child(roof_sign)
+
+	# --- Green glow (code): emissive panels + green point lights. ---
+	var glow_panel_mat := _mat(Color(0.1, 0.35, 0.12), 0.4, 0.0, Color(0.2, 1.0, 0.3), 2.5)
+	for gx in [-10.0, 0.0, 10.0]:
+		_box(self, Vector3(2.5, 0.8, 0.08), Vector3(gx, 2.8, -h + 0.25), glow_panel_mat, false)
+		_box(self, Vector3(2.5, 0.8, 0.08), Vector3(gx, 2.8, h - 0.25), glow_panel_mat, false)
+	for lp in [Vector3(-9, 3.2, -8), Vector3(9, 3.2, -8), Vector3(-9, 3.2, 8), Vector3(9, 3.2, 8), Vector3(0, 3.2, 0)]:
+		_porch_lights.append(_light(self, lp, Color(0.35, 1.0, 0.40), 1.8, 16.0))
+	_porch_lights.append(_light(self, Vector3(0, 2.2, -10), Color(0.25, 0.95, 0.35), 2.2, 10.0))
+
+	# --- Chains (code primitives): hanging chains from ceiling/walls. ---
+	var chain_mat := _mat(Color(0.35, 0.35, 0.38), 0.35, 0.8)
+	for cx in [-11.0, -5.0, 5.0, 11.0]:
+		for cz in [-6.0, 6.0]:
+			# Vertical chain drop
+			for i in range(6):
+				var ly := 3.8 - float(i) * 0.45
+				var link := _box(self, Vector3(0.08, 0.28, 0.03), Vector3(float(cx), ly, float(cz)), chain_mat, false)
+				link.name = "ChainLink"
+				link.rotation.z = 0.35 if i % 2 == 0 else -0.35
+			# Ceiling anchor
+			_box(self, Vector3(0.3, 0.06, 0.3), Vector3(cx, 3.95, cz), chain_mat, false)
+	# Wall chains (draped)
+	for cz in [-10.0, 0.0, 10.0]:
+		for i in range(5):
+			var lx := -h + 0.35
+			var ly := 3.5 - float(i) * 0.4
+			var lz := float(cz) + float(i) * 0.18
+			var link := _box(self, Vector3(0.03, 0.25, 0.08), Vector3(lx, ly, lz), chain_mat, false)
+			link.name = "ChainLink"
+			link.rotation.x = 0.3
+
+	# --- Cages with caged monsters (8) — hider anchors near cages. ---
+	var cage_positions := [
+		Vector3(-10.5, 0, -9.0), Vector3(-6.0, 0, -9.0), Vector3(6.0, 0, -9.0), Vector3(10.5, 0, -9.0),
+		Vector3(-10.5, 0, 7.0), Vector3(-6.0, 0, 7.0), Vector3(6.0, 0, 7.0), Vector3(10.5, 0, 7.0),
+	]
+	for i in range(cage_positions.size()):
+		var cp: Vector3 = cage_positions[i]
+		var cage := _kilnz_instance("res://models/swap/monster_cage_skeleton.glb", self, cp)
+		if cage != null:
+			cage.name = "MonsterCage"
+			cage.rotation.y = PI if cp.z > 0 else 0.0
+		# Solid collision for cage footprint.
+		_tower_solids.append({"x": cp.x, "z": cp.z, "w": 1.2, "d": 1.2})
+		# Hider anchor just outside cage front so monster "breaks out" on approach.
+		var az := cp.z + (1.4 if cp.z < 0 else -1.4)
+		_tower_hider_anchors.append(Vector3(cp.x, 0, az))
+
+	# --- Lab equipment / containment / broken containment. ---
+	var cell1 := _kilnz_instance("res://models/swap/monster_containment_cell.glb", self, Vector3(-12.5, 0, 0.0))
+	if cell1 != null:
+		cell1.name = "ContainmentCell"
+		cell1.rotation.y = PI / 2.0
+	_tower_solids.append({"x": -12.5, "z": 0.0, "w": 2.5, "d": 2.75})
+	var cell2 := _kilnz_instance("res://models/swap/monster_containment_cell.glb", self, Vector3(12.5, 0, 0.0))
+	if cell2 != null:
+		cell2.name = "ContainmentCellBroken"
+		cell2.rotation.y = -PI / 2.0
+		cell2.rotation.z = 0.12
+	_tower_solids.append({"x": 12.5, "z": 0.0, "w": 2.5, "d": 2.75})
+	# Broken containment debris (code)
+	var debris_mat := _mat(Color(0.25, 0.28, 0.26))
+	_box(self, Vector3(1.2, 0.2, 0.8), Vector3(11.0, 0.1, -1.2), debris_mat, true)
+	_box(self, Vector3(0.8, 0.3, 1.0), Vector3(11.6, 0.15, 1.4), debris_mat, true)
+	_tower_solids.append({"x": 11.0, "z": -1.2, "w": 1.2, "d": 0.8})
+	_tower_solids.append({"x": 11.6, "z": 1.4, "w": 0.8, "d": 1.0})
+
+	# Stasis tubes / specimen tanks / specimen racks.
+	for sx in [-3.5, 3.5]:
+		var tube := _kilnz_instance("res://models/swap/monster_stasis_tube.glb", self, Vector3(sx, 0, -3.0))
+		if tube != null:
+			tube.name = "StasisTube"
+		_tower_solids.append({"x": sx, "z": -3.0, "w": 1.24, "d": 1.29})
+	for tx in [-3.5, 3.5]:
+		var tank := _kilnz_instance("res://models/swap/monster_specimen_tank.glb", self, Vector3(tx, 0, 2.5))
+		if tank != null:
+			tank.name = "SpecimenTank"
+		_tower_solids.append({"x": tx, "z": 2.5, "w": 0.9, "d": 1.04})
+	for rx in [-8.0, 8.0]:
+		var rack := _kilnz_instance("res://models/swap/monster_specimen_rack.glb", self, Vector3(rx, 0, 0.0))
+		if rack != null:
+			rack.name = "SpecimenRack"
+		_tower_solids.append({"x": rx, "z": 0.0, "w": 1.28, "d": 0.52})
+
+	# --- Bones / bone warrior statue. ---
+	for bp in [Vector3(-2.0, 0, -12.0), Vector3(2.5, 0, -11.5), Vector3(-9.0, 0, 11.0), Vector3(9.5, 0, 10.5), Vector3(0.0, 0, 11.5)]:
+		var bones := _kilnz_instance("res://models/swap/monster_bones_set.glb", self, bp)
+		if bones != null:
+			bones.name = "MonsterBones"
+	# Bone warrior as lair statue/decor (not a separate enemy kind).
+	var warrior := _kilnz_instance("res://models/swap/monster_bone_warrior.glb", self, Vector3(0, 0, -5.5))
+	if warrior != null:
+		warrior.name = "BoneWarriorStatue"
+		warrior.rotation.y = PI
+	_tower_solids.append({"x": 0.0, "z": -5.5, "w": 1.2, "d": 1.0})
+
+	# Central lab table (code) for lair feel.
+	_box(self, Vector3(3.0, 0.9, 1.4), Vector3(0, 0.45, 0.0), _mat(Color(0.22, 0.24, 0.22)), true)
+	_tower_solids.append({"x": 0.0, "z": 0.0, "w": 3.0, "d": 1.4})
+	# Green spill on table
+	_box(self, Vector3(0.8, 0.05, 0.5), Vector3(0.4, 0.93, 0.0), _mat(Color(0.2, 0.9, 0.3), 0.3, 0.0, Color(0.2, 1.0, 0.3), 1.5), false)
 
 
 # Tower floor 4 (v1.15.0): a 30x30 m executive board floor. No boardroom
@@ -1081,7 +1233,7 @@ func _spawn_tower_floor() -> void:
 		var pos: Vector3
 		if i < hiders and (_tower_floor == 2 or _tower_floor == 4):
 			pos = _tower_hider_point(placed)
-		elif i < hiders and _tower_floor == 3:
+		elif i < hiders and (_tower_floor == 3 or _tower_floor == 5):
 			pos = _tower_hider_anchor_point(placed)
 		else:
 			pos = _tower_spawn_point(placed)
@@ -1113,6 +1265,15 @@ func _spawn_tower_floor() -> void:
 			z.token_min = 3
 			z.token_max = 4
 			z.make_board()
+		elif kind == "monster":
+			z.max_hp = z.hp * TowerData.MONSTER_HP_MUL
+			z.hp = z.max_hp
+			z.speed *= TowerData.MONSTER_SPEED_MUL
+			z.damage *= TowerData.MONSTER_DMG_MUL
+			z.score_value = TowerData.MONSTER_SCORE
+			z.token_min = 3
+			z.token_max = 5
+			z.make_monster()
 		if i < hiders:
 			z.dormant = true
 			z.dormant_range = TowerData.HIDER_RANGE
@@ -2228,13 +2389,16 @@ func _tower_tick(delta: float) -> void:
 	# Floor clear fires once, the moment the last zombie dies.
 	if not _tower_cleared and zombies.is_empty():
 		_tower_floor_cleared()
-	# Next-floor stairwell (east wall): locked until that floor ships.
-	# Floor 2 -> Floor 3 locked; Floor 3 -> Floor 4 locked; Floor 4 -> Floor 5 locked.
-	if player != null and (_tower_floor == 2 or _tower_floor == 3 or _tower_floor == 4):
+	# Next-floor/roof door (east wall): locked until that level ships.
+	# Floor 2-4 -> next floor locked; Floor 5 -> roof locked.
+	if player != null and (_tower_floor == 2 or _tower_floor == 3 or _tower_floor == 4 or _tower_floor == 5):
 		var next_door := Vector3(arena_half - 1.5, 0, 0)
 		if player.global_position.distance_to(next_door) < TowerData.DOOR_RANGE:
-			var next_floor := _tower_floor + 1
-			_show_prompt("FLOOR %d — LOCKED UNTIL FLOOR %d SHIPS" % [next_floor, next_floor], "")
+			if _tower_floor == 5:
+				_show_prompt("ROOF — LOCKED UNTIL ROOF SHIPS", "")
+			else:
+				var next_floor := _tower_floor + 1
+				_show_prompt("FLOOR %d — LOCKED UNTIL FLOOR %d SHIPS" % [next_floor, next_floor], "")
 			return
 	# Stairwell prompt: leave once the floor is clear, otherwise the
 	# door tells the player what is left to do.
@@ -2254,8 +2418,19 @@ func _tower_floor_cleared() -> void:
 	if first:
 		save_data["tower_floor"] = _tower_floor
 		save_data["tokens"] = int(save_data["tokens"]) + TowerData.CLEAR_BONUS
+		# Floor 5 first clear unlocks fireball permanently (v1.17.0).
+		var unlocked_fireball := false
+		if _tower_floor == 5:
+			var powers := save_data.get("powers", []) as Array
+			if not ("fireball" in powers):
+				powers.append("fireball")
+				save_data["powers"] = powers
+				unlocked_fireball = true
 		GameSave.write_save(save_data)
-		_show_banner("FLOOR %d CLEAR!  +%d TOKENS" % [_tower_floor, TowerData.CLEAR_BONUS])
+		if unlocked_fireball:
+			_show_banner("FLOOR 5 CLEAR!  +%d TOKENS  FIREBALL UNLOCKED!" % TowerData.CLEAR_BONUS)
+		else:
+			_show_banner("FLOOR %d CLEAR!  +%d TOKENS" % [_tower_floor, TowerData.CLEAR_BONUS])
 	else:
 		_show_banner("FLOOR %d CLEAR!" % _tower_floor)
 	AudioGen.play_pickup(self)
@@ -2271,6 +2446,8 @@ func _enter_tower() -> void:
 		return
 	var floor := TowerData.next_enterable_floor(int(save_data.get("tower_floor", 0)))
 	match floor:
+		5:
+			GameSave.launch_level = Levels.TOWER_F5_INDEX
 		4:
 			GameSave.launch_level = Levels.TOWER_F4_INDEX
 		3:

@@ -15,6 +15,8 @@ extends RefCounted
 # kind "security" (floor 3): fastest zombie type so far, fit guards plus
 # a single guard captain spawned separately in the security office.
 # kind "board" (floor 4): fewest, toughest human zombies (old money).
+# kind "monster" (floor 5): lab-made monsters, toughest regular zombies.
+#   caged monsters are dormant in cages until the player gets close.
 const FLOORS: Array = [
 	{
 		"floor": 1, "name": "OPENCODE INC — FLOOR 1",
@@ -35,6 +37,11 @@ const FLOORS: Array = [
 		"floor": 4, "name": "OPENCODE INC — FLOOR 4",
 		"count": 12, "hiders": 6, "kind": "board",
 		"desc": "Executive board. Few, slow, very tough, heavy hits. Aides hide until you're close.",
+	},
+	{
+		"floor": 5, "name": "OPENCODE INC — FLOOR 5",
+		"count": 20, "hiders": 8, "kind": "monster",
+		"desc": "Monster lair. 20 lab-made monsters — 8 caged break out when you get close. Toughest regular zombies.",
 	},
 ]
 
@@ -69,6 +76,14 @@ const BOARD_HP_MUL := 3.0
 const BOARD_SPEED_MUL := 0.642
 const BOARD_DMG_MUL := 3.0
 const BOARD_SCORE := 225
+# Monster tuning (v1.17.0, Jesse Dec 8, 2026): toughest regular zombies.
+# ~1.5x board HP, slower than guards but heavy, heaviest regular hits.
+# Employee baseline 57.5 HP / 1.87 speed / 9 damage.
+# Monsters land at ~250.1 HP, ~1.103 speed, ~35.1 damage.
+const MONSTER_HP_MUL := 4.348
+const MONSTER_SPEED_MUL := 0.589
+const MONSTER_DMG_MUL := 3.9
+const MONSTER_SCORE := 300
 
 
 static func floor_def(floor: int) -> Dictionary:

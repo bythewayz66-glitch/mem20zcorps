@@ -30,7 +30,7 @@ func _solid_dist(p: Vector3, solids: Array) -> float:
 
 
 func _init() -> void:
-	_check("Levels has 11 entries (track added)", Levels.count() == 11)
+	_check("Levels has 12 entries (floor 5 added)", Levels.count() == 12)
 	_check("TOWER_F4_INDEX is 9", Levels.TOWER_F4_INDEX == 9)
 	var f4l := Levels.get_level(Levels.TOWER_F4_INDEX)
 	_check("floor 4 level layout is tower", String(f4l["layout"]) == "tower")
@@ -45,7 +45,7 @@ func _init() -> void:
 	_check("board dmg mul is 3.0", is_equal_approx(TowerData.BOARD_DMG_MUL, 3.0))
 	_check("board score is 225", TowerData.BOARD_SCORE == 225)
 	_check("next floor after 3 is 4", TowerData.next_enterable_floor(3) == 4)
-	_check("next floor after 4 replays 4", TowerData.next_enterable_floor(4) == 4)
+	_check("next floor after 4 is 5 (floor 5 now built)", TowerData.next_enterable_floor(4) == 5)
 	_check("clear bonus is 150", TowerData.CLEAR_BONUS == 150)
 
 	# Employee baseline.
@@ -235,7 +235,7 @@ func _init() -> void:
 	_check("door prompt names floor 4 after floor 3 cleared", town._prompt_label.visible and town._prompt_label.text.contains("FLOOR 4"))
 	town.save_data["tower_floor"] = 4
 	town._roam_tick(0.1)
-	_check("door prompt replays floor 4 after floor 4 cleared", town._prompt_label.visible and town._prompt_label.text.contains("FLOOR 4"))
+	_check("door prompt names floor 5 after floor 4 cleared (floor 5 now built)", town._prompt_label.visible and town._prompt_label.text.contains("FLOOR 5"))
 	town.queue_free()
 	await process_frame
 

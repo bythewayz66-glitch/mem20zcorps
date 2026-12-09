@@ -889,6 +889,15 @@ MANIFEST = [
     {"out": "track_kerb_section", "src": "*dequant-93-kerb-section*", "scale": 1.0},
     {"out": "track_bollard_cone", "src": "*dequant-94-bollard-cone*", "scale": 1.0},
     {"out": "track_apex_marker_cone", "src": "*dequant-95-apex-cone*", "scale": 1.0},
+    # --- tower floor 5 monsters (v1.17.0) ------------------------------------
+    {"out": "monster_skeleton", "src": "*0-skeleton_zombie*", "scale": 0.028},
+    {"out": "monster_cage_skeleton", "src": "*61-low_poly_skeleton_in_cage*", "scale": 1.0},
+    {"out": "monster_bones_set", "src": "*62-low-poly_stylized_bones*", "scale": 1.0},
+    {"out": "monster_containment_cell", "src": "*63-containment-cell*", "scale": 1.0},
+    {"out": "monster_stasis_tube", "src": "*64-stasis-tube*", "scale": 1.0},
+    {"out": "monster_specimen_tank", "src": "*65-specimen-tank*", "scale": 1.0},
+    {"out": "monster_specimen_rack", "src": "*66-specimen-rack*", "scale": 1.0},
+    {"out": "monster_bone_warrior", "src": "*67-bone-warrior*", "scale": 1.0},
 ]
 
 
