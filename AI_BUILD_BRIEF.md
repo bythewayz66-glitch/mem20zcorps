@@ -254,14 +254,25 @@ separately (Playto). The drivable car is the NEXT build after the track.
 
 ## 3. Toolchain and definition of done
 
-- Godot binary: `/home/hatch/workspace/tools/godot/Godot_v4.7.2-stable_linux.x86_64`
+**Paths are per-machine — Playto's paths are examples, not gospel.** The
+other builder's machine (Dec 8, 2026 BLOCKED report) has Godot 4.7.2 stable
+at `/usr/local/bin/godot4` and its checkout at `/home/userland/mem20zcorps`.
+Use what your machine has and **record the exact paths you used in your
+handoff report**.
+
+- Godot binary: 4.7.2 stable. Playto's:
+  `/home/hatch/workspace/tools/godot/Godot_v4.7.2-stable_linux.x86_64`.
+  `/usr/local/bin/godot4` (4.7.2.stable.official) is acceptable — same version.
 - Headless test, per suite:
-  `timeout 180 <godot> --headless --path ~/workspace/zcorpse --script res://tests/<name>_test.gd`
-- Export APK: `python3 ~/workspace/tools/run_zcorpse_export.py`
-  (APK lands at `~/workspace/zcorpse-debug.apk`)
-- Verify APK:
-  `~/workspace/tools/android-sdk/build-tools/36.1.0/aapt2 dump badging ~/workspace/zcorpse-debug.apk`
-  — check `versionCode`, `versionName`, and byte size match what you shipped.
+  `timeout 180 <godot> --headless --path <your checkout> --script res://tests/<name>_test.gd`
+- Export APK: `python3 tools/run_zcorpse_export.py` — **in this repo now**,
+  portable: it reads `GODOT_BIN`, `JAVA_HOME`, `ANDROID_SDK_ROOT`,
+  `ZCORPSE_OUT_APK`, `ZCORPSE_TMP_APK_DIR` from the environment (see the
+  script's docstring). If your machine has no Android SDK/JDK, the export
+  step is BLOCKED — write a BLOCKED report saying so, do not fake an APK.
+- Verify APK: `aapt2 dump badging <apk>` — find `aapt2` in your own Android
+  SDK's build-tools dir (e.g. `$ANDROID_SDK_ROOT/build-tools/*/aapt2`).
+  Check `versionCode`, `versionName`, and byte size match what you shipped.
 - Existing suites to keep green (13 suites, 454 checks at v1.13.0, 0 failed):
   ambient, boss, fence, gun, realmap, roam, shack_car, swap, tire, token, tower,
   zombie, floor2 — plus your new floor3 / floor4 / track suites.

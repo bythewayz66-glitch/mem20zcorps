@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Run the Godot Android debug export for ZCorpse (portable repo copy).
+
+This is the repo copy of Playto's local ~/workspace/tools/run_zcorpse_export.py.
+All machine-specific paths come from the environment, with repo-relative
+defaults — so another AI cloning this repo can run it on its own machine.
+
+Environment (all optional):
+  GODOT_BIN            Godot 4.7.2 binary (default: `godot4` on PATH, then `godot`)
+  JAVA_HOME            JDK (ZCORPSE_JDK also works)
+  ANDROID_SDK_ROOT     Android SDK (ANDROID_HOME also works)
+  ZCORPSE_OUT_APK      where the APK lands (default: zcorpse-debug.apk next to the checkout)
+  ZCORPSE_TMP_APK_DIR  Gradle/apksigner tmpdir — must be on a filesystem with
+                       ~1GB free, NOT a small tmpfs (default: .tmp-apk next to the checkout)
+  GRADLE_USER_HOME     (default: ~/.gradle)
+
+If no JDK or no Android SDK is found, the script exits with a clear message:
+the export step is BLOCKED — write a BLOCKED handoff report, do not fake an APK.
+
+Reads the egress proxy from the environment at runtime and passes proxy
+settings to every JVM in the export's process tree via JAVA_TOOL_OPTIONS
+(in-memory only — nothing is written to disk, nothing is printed).
+"""
+import os
+import shutil
+import subprocess
+import sys
+import urllib.parse
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PARENT = os.path.dirname(REPO_ROOT)
+
+GODOT = os.environ.get("GODOT_BIN") or shutil.which("godot4") or shutil.which("godot")
+if not GODOT:
+    sys.exit("No Godot binary found: set GODOT_BIN or put godot4 on PATH (need 4.7.2 stable).")
+PROJECT = REPO_ROOT
+OUT_APK = os.environ.get("ZCORPSE_OUT_APK") or os.path.join(PARENT, "zcorpse-debug.apk")
+JDK = (os.environ.get("JAVA_HOME") or os.environ.get("ZCORPSE_JDK")
+       or "/home/hatch/workspace/tools/jdk")
+SDK = (os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
+       or "/home/hatch/workspace/tools/android-sdk")
+if not os.path.isdir(JDK):
+    sys.exit("No JDK found: set JAVA_HOME to a JDK. Export is BLOCKED without one — "
+             "write a BLOCKED report, do not fake an APK.")
+if not os.path.isdir(SDK):
+    sys.exit("No Android SDK found: set ANDROID_SDK_ROOT. Export is BLOCKED without one — "
+             "write a BLOCKED report, do not fake an APK.")
+
+proxy = urllib.parse.urlparse(os.environ.get("https_proxy", ""))
+proxy_props = []
+if proxy.hostname:
+    for scheme in ("http", "https"):
+        proxy_props += [
+            f"-D{scheme}.proxyHost={proxy.hostname}",
+            f"-D{scheme}.proxyPort={proxy.port or 3128}",
+        ]
+        if proxy.username:
+            proxy_props += [
+                f"-D{scheme}.proxyUser={proxy.username}",
+                f"-D{scheme}.proxyPassword={proxy.password or ''}",
+            ]
+    # NOTE: no nonProxyHosts here — the '|' in "localhost|127.0.0.1" breaks
+    # the gradlew shell script's eval. Nothing in this build talks to
+    # localhost over HTTP anyway.
+
+env = dict(os.environ)
+env["JAVA_HOME"] = JDK
+env["ANDROID_SDK_ROOT"] = SDK
+env["ANDROID_HOME"] = SDK
+env["PATH"] = JDK + "/bin:" + env.get("PATH", "")
+env["GRADLE_USER_HOME"] = os.environ.get("GRADLE_USER_HOME") or os.path.expanduser("~/.gradle")
+# apksigner/Gradle temp files must NOT live on a small tmpfs: on Playto's
+# machine /tmp is 512M and the signed APK alone is ~470MB, so apksigner dies
+# with "No space left on device". Point every JVM at a tmpdir with ~1GB free.
+# _JAVA_OPTIONS carries no secret, so the JVM echoing it
+# ("Picked up _JAVA_OPTIONS: ...") is harmless — unlike JAVA_TOOL_OPTIONS,
+# which would leak the proxy password.
+TMP_APK_DIR = os.environ.get("ZCORPSE_TMP_APK_DIR") or os.path.join(PARENT, ".tmp-apk")
+os.makedirs(TMP_APK_DIR, exist_ok=True)
+env["GRADLE_OPTS"] = " ".join(proxy_props) + " -Xmx2g -Djava.io.tmpdir=" + TMP_APK_DIR
+existing_jopts = env.get("_JAVA_OPTIONS", "")
+env["_JAVA_OPTIONS"] = (existing_jopts + " " if existing_jopts else "") + "-Djava.io.tmpdir=" + TMP_APK_DIR
+
+cmd = [GODOT, "--headless", "--path", PROJECT, "--install-android-build-template",
+       "--export-debug", "Android", OUT_APK]
+print("Running:", " ".join(cmd), flush=True)
+proc = subprocess.run(cmd, env=env)
+sys.exit(proc.returncode)
