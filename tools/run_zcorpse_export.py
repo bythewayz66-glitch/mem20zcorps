@@ -81,8 +81,15 @@ env["GRADLE_OPTS"] = " ".join(proxy_props) + " -Xmx2g -Djava.io.tmpdir=" + TMP_A
 existing_jopts = env.get("_JAVA_OPTIONS", "")
 env["_JAVA_OPTIONS"] = (existing_jopts + " " if existing_jopts else "") + "-Djava.io.tmpdir=" + TMP_APK_DIR
 
-cmd = [GODOT, "--headless", "--path", PROJECT, "--install-android-build-template",
-       "--export-debug", "Android", OUT_APK]
+cmd = [GODOT, "--headless", "--path", PROJECT]
+# --install-android-build-template re-copies the template into
+# android/build/ on every run; the editor's file watcher sees those writes
+# mid-export and aborts it (_fs_changed), and the file-adder can trip over
+# files being rewritten (fseeko errors). Only install when the template
+# isn't there yet (Dec 8, 2026: this was failing every v1.15.0 export).
+if not os.path.isfile(os.path.join(PROJECT, "android", "build", "build.gradle")):
+    cmd.append("--install-android-build-template")
+cmd += ["--export-debug", "Android", OUT_APK]
 print("Running:", " ".join(cmd), flush=True)
 proc = subprocess.run(cmd, env=env)
 sys.exit(proc.returncode)

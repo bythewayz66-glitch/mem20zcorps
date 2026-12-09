@@ -20,6 +20,10 @@
 # security decor + race track kit/circuit/go-kart, 5.5MB) ARE committed in
 # models/swap_src/ — force-added so another AI cloning the repo has them.
 # The rest of swap_src/ stays local-only.
+# EXCEPTION 2 (Dec 8, 2026): the 4 dequantized security sources
+# (dequant-56/57/58/59-*.glb, tools/dequantize_glb.py output) ARE
+# committed too — the manifest points at them, so a fresh clone needs
+# them to rebuild the real Floor 3 props instead of the box placeholders.
 /models/swap_src/
 
 # Test run logs

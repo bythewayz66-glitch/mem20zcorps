@@ -3035,105 +3035,6 @@
   "src": "models/swap_src/browser-download-20261208T174951.331809281Z-20-simple_low_poly_trees_and_bushes/scene.gltf",
   "bytes": 1505000
  },
- "dog_tente007": {
-  "tris": 36790,
-  "src_size": [
-   0.02,
-   0.04,
-   0.08
-  ],
-  "src_min": [
-   -0.01,
-   -0.0,
-   -0.04
-  ],
-  "meshes": 1,
-  "nodes": 7,
-  "size": [
-   0.15,
-   0.25,
-   0.47
-  ],
-  "min": [
-   -0.07,
-   0.0,
-   -0.23
-  ],
-  "max": [
-   0.07,
-   0.25,
-   0.23
-  ],
-  "problems": [],
-  "src": "models/swap_src/browser-download-20261208T183646.598347443Z-28-dachshund/scene.gltf",
-  "bytes": 1442952
- },
- "dog_rajasree": {
-  "tris": 54880,
-  "src_size": [
-   2.0,
-   1.0,
-   0.49
-  ],
-  "src_min": [
-   -1.0,
-   -0.5,
-   -0.24
-  ],
-  "meshes": 1,
-  "nodes": 4,
-  "size": [
-   0.12,
-   0.25,
-   0.5
-  ],
-  "min": [
-   -0.06,
-   0.0,
-   -0.25
-  ],
-  "max": [
-   0.06,
-   0.25,
-   0.25
-  ],
-  "problems": [],
-  "src": "models/swap_src/browser-download-20261208T183701.934464266Z-29-low_poly_dachshund/scene.gltf",
-  "bytes": 10506456
- },
- "dog_playto": {
-  "tris": 1256,
-  "src_size": [
-   0.15,
-   0.36,
-   0.78
-  ],
-  "src_min": [
-   -0.08,
-   -0.0,
-   -0.39
-  ],
-  "meshes": 9,
-  "nodes": 18,
-  "size": [
-   0.11,
-   0.25,
-   0.55
-  ],
-  "min": [
-   -0.05,
-   0.0,
-   -0.27
-  ],
-  "max": [
-   0.05,
-   0.25,
-   0.27
-  ],
-  "problems": [],
-  "src": "models/swap_src/browser-download-20261208T183717.718309607Z-30-model/browser-download-20261208T183717.718309607Z-30-model.glb",
-  "bytes": 99556
- },
  "boardroom_table": {
   "tris": 316,
   "src_size": [
@@ -3299,6 +3200,105 @@
   "src": "models/swap_src/office-furniture-set/office-furniture-set.glb",
   "bytes": 2008092
  },
+ "dog_tente007": {
+  "tris": 36790,
+  "src_size": [
+   0.02,
+   0.04,
+   0.08
+  ],
+  "src_min": [
+   -0.01,
+   -0.0,
+   -0.04
+  ],
+  "meshes": 1,
+  "nodes": 7,
+  "size": [
+   0.15,
+   0.25,
+   0.47
+  ],
+  "min": [
+   -0.07,
+   0.0,
+   -0.23
+  ],
+  "max": [
+   0.07,
+   0.25,
+   0.23
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T183646.598347443Z-28-dachshund/scene.gltf",
+  "bytes": 1442952
+ },
+ "dog_rajasree": {
+  "tris": 54880,
+  "src_size": [
+   2.0,
+   1.0,
+   0.49
+  ],
+  "src_min": [
+   -1.0,
+   -0.5,
+   -0.24
+  ],
+  "meshes": 1,
+  "nodes": 4,
+  "size": [
+   0.12,
+   0.25,
+   0.5
+  ],
+  "min": [
+   -0.06,
+   0.0,
+   -0.25
+  ],
+  "max": [
+   0.06,
+   0.25,
+   0.25
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T183701.934464266Z-29-low_poly_dachshund/scene.gltf",
+  "bytes": 10506456
+ },
+ "dog_playto": {
+  "tris": 1256,
+  "src_size": [
+   0.15,
+   0.36,
+   0.78
+  ],
+  "src_min": [
+   -0.08,
+   -0.0,
+   -0.39
+  ],
+  "meshes": 9,
+  "nodes": 18,
+  "size": [
+   0.11,
+   0.25,
+   0.55
+  ],
+  "min": [
+   -0.05,
+   0.0,
+   -0.27
+  ],
+  "max": [
+   0.05,
+   0.25,
+   0.27
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T183717.718309607Z-30-model/browser-download-20261208T183717.718309607Z-30-model.glb",
+  "bytes": 99556
+ },
  "security_camera": {
   "tris": 12949,
   "src_size": [
@@ -3362,8 +3362,8 @@
    0.06
   ],
   "problems": [],
-  "src": "models/swap_src/browser-download-20261208T192318.602151642Z-56-model.glb",
-  "bytes": 225096
+  "src": "models/swap_src/dequant-56-monitor-bank.glb",
+  "bytes": 336512
  },
  "security_cctv_camera": {
   "tris": 1372,
@@ -3395,8 +3395,8 @@
    0.17
   ],
   "problems": [],
-  "src": "models/swap_src/browser-download-20261208T192342.667311774Z-57-model.glb",
-  "bytes": 70008
+  "src": "models/swap_src/dequant-57-cctv-camera.glb",
+  "bytes": 103844
  },
  "security_body_scanner": {
   "tris": 7512,
@@ -3428,8 +3428,8 @@
    0.34
   ],
   "problems": [],
-  "src": "models/swap_src/browser-download-20261208T192406.848160423Z-58-model.glb",
-  "bytes": 344560
+  "src": "models/swap_src/dequant-58-body-scanner.glb",
+  "bytes": 515100
  },
  "security_turnstile": {
   "tris": 1064,
@@ -3461,8 +3461,8 @@
    0.58
   ],
   "problems": [],
-  "src": "models/swap_src/browser-download-20261208T192425.715042357Z-59-model.glb",
-  "bytes": 48084
+  "src": "models/swap_src/dequant-59-turnstile.glb",
+  "bytes": 70728
  },
  "security_locker": {
   "tris": 980,

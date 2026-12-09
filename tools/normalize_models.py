@@ -850,14 +850,16 @@ MANIFEST = [
     # real-world metres for a 30x30 m security floor.
     # 54: cartoon camera (Jungle Jim) — big units, scaled down to wall-prop size.
     {"out": "security_camera", "src": "*54-cartoon_security_camera_animated*", "scale": 0.2},
-    # 56: monitor bank (generic filename, identity by sequence) — normalized short coords.
-    {"out": "security_monitor_bank", "src": "*56-model*", "scale": 0.8},
-    # 57: CCTV camera (generic filename, identity by sequence) — normalized short coords.
-    {"out": "security_cctv_camera", "src": "*57-model*", "scale": 0.5},
+    # 56: monitor bank (generic filename, identity by sequence) — source
+    # was KHR_mesh_quantization (normalized SHORT); dequantized by
+    # tools/dequantize_glb.py into dequant-56-monitor-bank.glb first.
+    {"out": "security_monitor_bank", "src": "*dequant-56-monitor-bank*", "scale": 0.8},
+    # 57: CCTV camera (generic filename, identity by sequence) — same.
+    {"out": "security_cctv_camera", "src": "*dequant-57-cctv-camera*", "scale": 0.5},
     # 58: body scanner / walk-through arch (generic filename, identity by sequence).
-    {"out": "security_body_scanner", "src": "*58-model*", "scale": 0.9},
+    {"out": "security_body_scanner", "src": "*dequant-58-body-scanner*", "scale": 0.9},
     # 59: security turnstile (generic filename, identity by sequence).
-    {"out": "security_turnstile", "src": "*59-model*", "scale": 1.0},
+    {"out": "security_turnstile", "src": "*dequant-59-turnstile*", "scale": 1.0},
     # 60: locker — already metre-scale.
     {"out": "security_locker", "src": "*60-locker*", "scale": 1.0},
     # 70: security light — already metre-scale.
