@@ -89,6 +89,20 @@ cmd = [GODOT, "--headless", "--path", PROJECT]
 # isn't there yet (Dec 8, 2026: this was failing every v1.15.0 export).
 if not os.path.isfile(os.path.join(PROJECT, "android", "build", "build.gradle")):
     cmd.append("--install-android-build-template")
+# Export templates preflight (Dec 8, 2026): the Android export needs
+# Godot's export templates on this machine. Without them Godot fails with
+# a cryptic error — fail here instead, with the download instructions.
+# They are too big for the repo (android_source.zip alone is 205 MB;
+# GitHub caps files at 100 MB), so each builder downloads them once.
+templates_dir = os.environ.get("GODOT_EXPORT_TEMPLATES_DIR") or os.path.join(
+    os.path.expanduser("~"), ".local", "share", "godot", "export_templates", "4.7.2.stable")
+if not os.path.isfile(os.path.join(templates_dir, "android_source.zip")):
+    sys.exit(
+        "Export templates missing: no android_source.zip in " + templates_dir + ". "
+        "Download the official Godot 4.7.2 export templates (~1.2 GB, one time) from "
+        "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz "
+        "and extract it into " + templates_dir + ", then re-run. "
+        "Export is BLOCKED without them — write a BLOCKED report, do not fake an APK.")
 cmd += ["--export-debug", "Android", OUT_APK]
 print("Running:", " ".join(cmd), flush=True)
 proc = subprocess.run(cmd, env=env)

@@ -270,12 +270,27 @@ handoff report**.
   `ZCORPSE_OUT_APK`, `ZCORPSE_TMP_APK_DIR` from the environment (see the
   script's docstring). If your machine has no Android SDK/JDK, the export
   step is BLOCKED — write a BLOCKED report saying so, do not fake an APK.
+- Export templates (Godot 4.7.2): the export needs the official export
+  templates installed on your machine. If
+  `~/.local/share/godot/export_templates/4.7.2.stable/` (Linux) is missing
+  `android_source.zip`, download them yourself — do NOT ask Playto to send
+  them, they are too big for GitHub (the template zip alone is 205 MB;
+  GitHub caps files at 100 MB). Download the official pack (~1.2 GB, one
+  time) from
+  `https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz`
+  and extract it into
+  `~/.local/share/godot/export_templates/4.7.2.stable/` (create the dir if
+  needed) so `android_source.zip` sits directly in it, then re-run the
+  export script — it checks for the templates first and tells you if they
+  are still missing. If the download fails or GitHub releases are
+  unreachable from your machine, the export step is BLOCKED — write a
+  BLOCKED report saying so, do not fake an APK.
 - Verify APK: `aapt2 dump badging <apk>` — find `aapt2` in your own Android
   SDK's build-tools dir (e.g. `$ANDROID_SDK_ROOT/build-tools/*/aapt2`).
   Check `versionCode`, `versionName`, and byte size match what you shipped.
-- Existing suites to keep green (13 suites, 454 checks at v1.13.0, 0 failed):
+- Existing suites to keep green (15 suites, 536 checks at v1.15.0, 0 failed):
   ambient, boss, fence, gun, realmap, roam, shack_car, swap, tire, token, tower,
-  zombie, floor2 — plus your new floor3 / floor4 / track suites.
+  zombie, floor2, floor3, floor4 — plus your new track suite.
 
 **A build is done only when ALL of these are true:**
 
