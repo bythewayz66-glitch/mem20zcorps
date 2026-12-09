@@ -172,6 +172,28 @@ func make_exec() -> void:
 	tie.name = "ExecTie"
 
 
+# Security guards (tower floor 3, v1.14.0): dark navy uniform, badge/vest
+# accent. Captain is larger with a gold accent. Call after _ready.
+func make_security(is_captain: bool) -> void:
+	_torso_mat.albedo_color = Color(0.10, 0.12, 0.20)
+	var accent := StandardMaterial3D.new()
+	accent.albedo_color = Color(0.85, 0.75, 0.20) if is_captain else Color(0.70, 0.70, 0.75)
+	accent.roughness = 0.5
+	accent.metallic = 0.3
+	# Vest stripe / badge on chest.
+	var badge := _box(Vector3(0.18, 0.10, 0.04), Vector3(0.0, 1.28, 0.20), accent)
+	badge.name = "SecurityBadge"
+	if is_captain:
+		scale = Vector3(1.12, 1.12, 1.12)
+		# Shoulder bars mark the captain.
+		var bar_l := _box(Vector3(0.18, 0.04, 0.12), Vector3(-0.28, 1.50, 0.06), accent)
+		bar_l.name = "CaptainBarL"
+		var bar_r := _box(Vector3(0.18, 0.04, 0.12), Vector3(0.28, 1.50, 0.06), accent)
+		bar_r.name = "CaptainBarR"
+	else:
+		scale = Vector3(1.04, 1.04, 1.04)
+
+
 func is_alive() -> bool:
 	return alive and state != "dying"
 

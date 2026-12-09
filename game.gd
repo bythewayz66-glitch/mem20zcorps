@@ -68,7 +68,11 @@ var _cutscene_t := 0.0
 # Tower side quest state (v1.11.0): Opencode Inc, entered from the town
 # streets through the tower door. _tower_solids are the interior
 # furniture footprints (desks, cubicles, pillars) zombies slide around.
+# _tower_hider_anchors are optional spawn anchors for hiders (floor 3 uses
+# locker/break-room spots so hiders hide there, not at random desks).
 var _tower_solids: Array = []
+var _tower_hider_anchors: Array = []
+var _tower_captain_anchor: Vector3 = Vector3.ZERO
 var _tower_cleared := false
 var _tower_def: Dictionary = {}
 var _tower_floor := 1
@@ -150,9 +154,14 @@ func _ready() -> void:
 	level = Levels.get_level(level_index)
 	arena_half = float(level["half"])
 	# Tower floor must be known BEFORE _build_arena: the builder picks
-	# the floor-1 or floor-2 layout from it (v1.13.0).
+	# the floor layout from it (v1.13.0 floor-2 ordering bug).
 	if String(level["layout"]) == "tower":
-		_tower_floor = 1 if level_index == Levels.TOWER_F1_INDEX else 2
+		if level_index == Levels.TOWER_F3_INDEX:
+			_tower_floor = 3
+		elif level_index == Levels.TOWER_F2_INDEX:
+			_tower_floor = 2
+		else:
+			_tower_floor = 1
 		_tower_def = TowerData.floor_def(_tower_floor)
 	_build_environment()
 	_build_arena()
@@ -541,6 +550,9 @@ func _build_interior() -> void:
 
 
 func _build_tower_floor() -> void:
+	if _tower_floor == 3:
+		_build_tower_floor3()
+		return
 	if _tower_floor == 2:
 		_build_tower_floor2()
 		return
@@ -717,26 +729,215 @@ func _build_tower_floor2() -> void:
 		_porch_lights.append(_light(self, lp, Color(0.9, 0.95, 1.0), 1.6, 14.0))
 
 
-# Tower floor spawn (v1.11.0, v1.13.0): all zombies on the floor at once,
+# Tower floor 3 (v1.14.0): a 30x30 m security floor. CCTV monitor wall,
+# desks with monitors, lockers, metal-detector body scanner checkpoint,
+# turnstile, break room, and a security office for the guard captain.
+# Hiders hide in the lockers and break room. Same entry/exit pattern as
+# floors 1-2: south door in, north stairwell out once clear. East-wall
+# stairwell to Floor 4 stays locked until Floor 4 ships.
+func _build_tower_floor3() -> void:
+	var h := arena_half
+	var wall_mat := _mat(Color(0.13, 0.15, 0.19))
+	var floor_mat := _mat(Color(0.11, 0.12, 0.15))
+	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), floor_mat, false)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, -h), wall_mat, true)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, h), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(-h, 2.0, 0), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(h, 2.0, 0), wall_mat, true)
+	# Entry door (south, sealed) and stairwell door (north, the way out).
+	var door_mat := _mat(Color(0.09, 0.31, 0.23))
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, h - 0.25), door_mat, false)
+	var stair_mat := _mat(Color(0.55, 0.55, 0.58), 0.4, 0.7)
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, -h + 0.25), stair_mat, false)
+	var stair_sign := Label3D.new()
+	stair_sign.text = "STAIRWELL"
+	stair_sign.font_size = 96
+	stair_sign.pixel_size = 0.008
+	stair_sign.position = Vector3(0, 3.4, -h + 0.35)
+	stair_sign.modulate = Color(1.0, 0.8, 0.3)
+	add_child(stair_sign)
+	var floor_sign := Label3D.new()
+	floor_sign.text = "OPENCODE INC — FLOOR 3"
+	floor_sign.font_size = 96
+	floor_sign.pixel_size = 0.008
+	floor_sign.position = Vector3(0, 3.4, h - 0.35)
+	floor_sign.rotation.y = PI
+	floor_sign.modulate = Color(0.6, 0.95, 0.85)
+	add_child(floor_sign)
+	# Floor 4 stairwell door (east wall): locked until floor 4 ships.
+	_box(self, Vector3(0.25, 3.0, 2.4), Vector3(h - 0.25, 1.5, 0), stair_mat, false)
+	var f4_sign := Label3D.new()
+	f4_sign.text = "FLOOR 4 — LOCKED"
+	f4_sign.font_size = 96
+	f4_sign.pixel_size = 0.008
+	f4_sign.position = Vector3(h - 0.35, 3.4, 0)
+	f4_sign.rotation.y = -PI / 2.0
+	f4_sign.modulate = Color(1.0, 0.5, 0.3)
+	add_child(f4_sign)
+
+	# --- Security office (NW) — captain's room. ---
+	var part_mat := _mat(Color(0.28, 0.30, 0.36))
+	# Office walls: south partition and east partition with a doorway gap.
+	_box(self, Vector3(7.0, 2.2, 0.15), Vector3(-10.5, 1.1, -5.5), part_mat, true)
+	_tower_solids.append({"x": -10.5, "z": -5.5, "w": 7.0, "d": 0.15})
+	_box(self, Vector3(0.15, 2.2, 5.5), Vector3(-7.0, 1.1, -8.75), part_mat, true)
+	_tower_solids.append({"x": -7.0, "z": -8.75, "w": 0.15, "d": 5.5})
+	# Plain office door (no keycard reader model exists — plain door only).
+	_box(self, Vector3(1.4, 2.6, 0.12), Vector3(-7.8, 1.3, -5.5), _mat(Color(0.20, 0.22, 0.26)), false)
+	var office_sign := Label3D.new()
+	office_sign.text = "SECURITY OFFICE"
+	office_sign.font_size = 80
+	office_sign.pixel_size = 0.008
+	office_sign.position = Vector3(-10.5, 2.8, -5.3)
+	office_sign.modulate = Color(0.9, 0.85, 0.4)
+	add_child(office_sign)
+	# Office desk + monitor + chair for the captain.
+	var odesk := _kilnz_instance("res://models/swap/office_desk.glb", self, Vector3(-10.5, 0, -10.5))
+	if odesk != null:
+		odesk.name = "SecurityOfficeDesk"
+	_tower_solids.append({"x": -10.5, "z": -10.5, "w": 1.31, "d": 1.31})
+	var ochair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(-10.5, 0, -9.0))
+	if ochair != null:
+		ochair.rotation.y = PI
+	_tower_solids.append({"x": -10.5, "z": -9.0, "w": 0.9, "d": 0.9})
+	var omon := _kilnz_instance("res://models/swap/security_monitor_bank.glb", self, Vector3(-10.5, 0.9, -11.0))
+	if omon != null:
+		omon.name = "SecurityOfficeMonitor"
+	_tower_captain_anchor = Vector3(-10.5, 0, -8.0)
+
+	# --- CCTV monitor wall (north wall, east of stairwell). ---
+	for mx in [-8.5, -6.0, -3.5, 3.5, 6.0, 8.5]:
+		var mb := _kilnz_instance("res://models/swap/security_monitor_bank.glb", self, Vector3(mx, 1.2, -h + 0.45))
+		if mb != null:
+			mb.name = "CCTVMonitorBank"
+	# CCTV cameras mounted above monitor wall.
+	for cx in [-7.0, 0.0, 7.0]:
+		var cam := _kilnz_instance("res://models/swap/security_cctv_camera.glb", self, Vector3(cx, 3.2, -h + 0.7))
+		if cam != null:
+			cam.name = "CCTVCamera"
+			cam.rotation.y = PI
+
+	# --- Security desks with monitors (main floor). ---
+	var desk_positions := [Vector3(-2.5, 0, -1.0), Vector3(2.5, 0, -1.0), Vector3(-2.5, 0, 4.0), Vector3(2.5, 0, 4.0)]
+	for dp in desk_positions:
+		var desk := _kilnz_instance("res://models/swap/office_desk.glb", self, dp)
+		if desk != null:
+			desk.name = "SecurityDesk"
+		_tower_solids.append({"x": dp.x, "z": dp.z, "w": 1.31, "d": 1.31})
+		var mon := _kilnz_instance("res://models/swap/security_monitor_bank.glb", self, dp + Vector3(0, 0.9, -0.35))
+		if mon != null:
+			mon.name = "DeskMonitor"
+		var chair := _kilnz_instance("res://models/swap/office_chair.glb", self, dp + Vector3(0, 0, 1.3))
+		if chair != null:
+			chair.rotation.y = PI
+		_tower_solids.append({"x": dp.x, "z": dp.z + 1.3, "w": 0.9, "d": 0.9})
+
+	# --- Checkpoint: body scanner (metal detector arch) + turnstile. ---
+	# No keycard-door model exists; the body-scanner arch is the checkpoint.
+	var scanner := _kilnz_instance("res://models/swap/security_body_scanner.glb", self, Vector3(0, 0, 10.0))
+	if scanner != null:
+		scanner.name = "BodyScannerCheckpoint"
+	# Do not register as a solid: it is a walk-through arch.
+	var turnstile := _kilnz_instance("res://models/swap/security_turnstile.glb", self, Vector3(2.2, 0, 10.0))
+	if turnstile != null:
+		turnstile.name = "SecurityTurnstile"
+	_tower_solids.append({"x": 2.2, "z": 10.0, "w": 1.0, "d": 1.15})
+	# Plain door beside checkpoint (no keycard reader).
+	_box(self, Vector3(1.4, 2.6, 0.15), Vector3(-2.2, 1.3, 10.0), _mat(Color(0.20, 0.22, 0.26)), false)
+
+	# --- Lockers row (west wall) — hiders hide here. ---
+	for i in range(6):
+		var lz := 4.0 + i * 1.6
+		var locker := _kilnz_instance("res://models/swap/security_locker.glb", self, Vector3(-13.6, 0, lz))
+		if locker != null:
+			locker.name = "SecurityLocker"
+			locker.rotation.y = PI / 2.0
+		_tower_solids.append({"x": -13.6, "z": lz, "w": 0.48, "d": 0.32})
+		_tower_hider_anchors.append(Vector3(-12.2, 0, lz))
+
+	# --- Break room (SE corner) — hiders hide here. ---
+	var br_desk := _kilnz_instance("res://models/swap/office_desk.glb", self, Vector3(10.5, 0, 9.0))
+	if br_desk != null:
+		br_desk.name = "BreakRoomDesk"
+	_tower_solids.append({"x": 10.5, "z": 9.0, "w": 1.31, "d": 1.31})
+	for cp in [Vector3(9.0, 0, 9.0), Vector3(12.0, 0, 9.0), Vector3(10.5, 0, 7.6), Vector3(10.5, 0, 10.4)]:
+		var br_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, cp)
+		if br_chair != null:
+			br_chair.name = "BreakRoomChair"
+			if cp.x < 10.0:
+				br_chair.rotation.y = PI / 2.0
+			elif cp.x > 11.0:
+				br_chair.rotation.y = -PI / 2.0
+			elif cp.z < 9.0:
+				br_chair.rotation.y = 0.0
+			else:
+				br_chair.rotation.y = PI
+		_tower_solids.append({"x": cp.x, "z": cp.z, "w": 0.9, "d": 0.9})
+	var br_shelf := _kilnz_instance("res://models/swap/office_bookshelf.glb", self, Vector3(13.3, 0, 11.5))
+	if br_shelf != null:
+		br_shelf.rotation.y = -PI / 2.0
+		br_shelf.name = "BreakRoomShelf"
+	_tower_solids.append({"x": 13.3, "z": 11.5, "w": 1.46, "d": 4.88})
+	var br_stand := _kilnz_instance("res://models/swap/office_coatstand.glb", self, Vector3(8.2, 0, 12.5))
+	if br_stand != null:
+		br_stand.name = "BreakRoomCoatStand"
+	_tower_solids.append({"x": 8.2, "z": 12.5, "w": 0.44, "d": 0.44})
+	# Break room hider anchors (around lockers room furniture).
+	for ap in [Vector3(9.0, 0, 10.5), Vector3(12.0, 0, 10.5), Vector3(9.0, 0, 7.6), Vector3(12.0, 0, 7.6)]:
+		_tower_hider_anchors.append(ap)
+
+	# --- Security cameras and lights (decor). ---
+	var sec_cam := _kilnz_instance("res://models/swap/security_camera.glb", self, Vector3(0, 3.1, 13.8))
+	if sec_cam != null:
+		sec_cam.name = "SecurityCameraEntry"
+		sec_cam.rotation.y = PI
+	var sec_cam2 := _kilnz_instance("res://models/swap/security_camera.glb", self, Vector3(-13.8, 3.1, 0))
+	if sec_cam2 != null:
+		sec_cam2.name = "SecurityCameraWest"
+		sec_cam2.rotation.y = PI / 2.0
+	for slx in [-8.0, 8.0]:
+		for slz in [-8.0, 6.0]:
+			var sl := _kilnz_instance("res://models/swap/security_light.glb", self, Vector3(slx, 3.2, slz))
+			if sl != null:
+				sl.name = "SecurityLight"
+
+	# --- Pillars and reception desk. ---
+	var pillar_mat := _mat(Color(0.20, 0.22, 0.26))
+	for px in [-12.0, 12.0]:
+		for pz in [-12.0, 12.0]:
+			_box(self, Vector3(0.6, 4.0, 0.6), Vector3(px, 2.0, pz), pillar_mat, true)
+			_tower_solids.append({"x": px, "z": pz, "w": 0.6, "d": 0.6})
+	_box(self, Vector3(3.0, 1.0, 0.8), Vector3(0, 0.5, 12.5), _mat(Color(0.22, 0.24, 0.30)), true)
+	_tower_solids.append({"x": 0.0, "z": 12.5, "w": 3.0, "d": 0.8})
+
+	# Cool security lighting.
+	for lp in [Vector3(-7, 3.2, -5), Vector3(7, 3.2, -5), Vector3(-7, 3.2, 7), Vector3(7, 3.2, 7), Vector3(0, 3.2, 0)]:
+		_porch_lights.append(_light(self, lp, Color(0.85, 0.92, 1.0), 1.7, 15.0))
+
+
+# Tower floor spawn (v1.11.0-v1.14.0): all zombies on the floor at once,
 # in open floor space — never inside a desk, never on top of the player.
 # The first `hiders` zombies are dormant: they stand still until the
-# player gets within HIDER_RANGE. On floor 2 the hiders crouch by the
-# furniture (desks, boardroom table, side offices); on floor 1 they
-# stand anywhere open. Execs (floor 2) get the exec tuning: ~1.5x
-# employee HP, slower, hit harder, worth more.
+# player gets within HIDER_RANGE. Floor 2 hiders crouch by furniture
+# (desks, boardroom table, side offices). Floor 3 hiders hide in the
+# lockers and break room. Floor 1 hiders stand anywhere open.
+# Execs (floor 2) get exec tuning; security guards (floor 3) get security
+# tuning and a single guard captain spawns separately in the security office.
 func _spawn_tower_floor() -> void:
 	var count := int(_tower_def.get("count", 45))
 	var hiders := int(_tower_def.get("hiders", 15))
-	var is_exec := String(_tower_def.get("kind", "employee")) == "exec"
+	var kind := String(_tower_def.get("kind", "employee"))
 	var placed: Array = []
 	for i in range(count):
 		var pos: Vector3
 		if i < hiders and _tower_floor == 2:
 			pos = _tower_hider_point(placed)
+		elif i < hiders and _tower_floor == 3:
+			pos = _tower_hider_anchor_point(placed)
 		else:
 			pos = _tower_spawn_point(placed)
 		var z := spawn_zombie_at(pos)
-		if is_exec:
+		if kind == "exec":
 			z.max_hp = z.hp * TowerData.EXEC_HP_MUL
 			z.hp = z.max_hp
 			z.speed *= TowerData.EXEC_SPEED_MUL
@@ -745,6 +946,15 @@ func _spawn_tower_floor() -> void:
 			z.token_min = 2
 			z.token_max = 3
 			z.make_exec()
+		elif kind == "security":
+			z.max_hp = z.hp * TowerData.SECURITY_HP_MUL
+			z.hp = z.max_hp
+			z.speed *= TowerData.SECURITY_SPEED_MUL
+			z.damage *= TowerData.SECURITY_DMG_MUL
+			z.score_value = TowerData.SECURITY_SCORE
+			z.token_min = 2
+			z.token_max = 3
+			z.make_security(false)
 		if i < hiders:
 			z.dormant = true
 			z.dormant_range = TowerData.HIDER_RANGE
@@ -752,6 +962,21 @@ func _spawn_tower_floor() -> void:
 			# at their desks — not a crowd staring at the door.
 			z.rotation.y = _rng.randf() * TAU
 		placed.append(pos)
+	# Floor 3: one guard captain in the security office (not part of the 25).
+	if kind == "security" and _tower_floor == 3:
+		var cap_pos := _tower_captain_anchor
+		if tower_blocked(cap_pos) or (player != null and cap_pos.distance_to(player.global_position) < 4.0):
+			cap_pos = _tower_spawn_point(placed)
+		var captain := spawn_zombie_at(cap_pos)
+		captain.max_hp = captain.hp * TowerData.CAPTAIN_HP_MUL
+		captain.hp = captain.max_hp
+		captain.speed *= TowerData.CAPTAIN_SPEED_MUL
+		captain.damage *= TowerData.CAPTAIN_DMG_MUL
+		captain.score_value = TowerData.CAPTAIN_SCORE
+		captain.token_min = 3
+		captain.token_max = 4
+		captain.make_security(true)
+		placed.append(cap_pos)
 
 
 # Hider spot (floor 2): just outside a furniture footprint — behind a
@@ -767,6 +992,32 @@ func _tower_hider_point(placed: Array) -> Vector3:
 			float(s["x"]) + dir[0] * (float(s["w"]) / 2.0 + 1.0),
 			0,
 			float(s["z"]) + dir[1] * (float(s["d"]) / 2.0 + 1.0))
+		if tower_blocked(p):
+			continue
+		if player != null and p.distance_to(player.global_position) < 4.0:
+			continue
+		var ok := true
+		for q in placed:
+			if p.distance_to(q as Vector3) < 1.2:
+				ok = false
+				break
+		if not ok:
+			continue
+		return p
+	return _tower_spawn_point(placed)
+
+
+# Hider spot (floor 3): near locker/break-room anchors so hiders read as
+# hiding in the lockers and the break room (per brief).
+func _tower_hider_anchor_point(placed: Array) -> Vector3:
+	for attempt in range(40):
+		if _tower_hider_anchors.is_empty():
+			break
+		var a: Vector3 = _tower_hider_anchors[_rng.randi_range(0, _tower_hider_anchors.size() - 1)]
+		var p := Vector3(
+			a.x + _rng.randf_range(-0.9, 0.9),
+			0,
+			a.z + _rng.randf_range(-0.9, 0.9))
 		if tower_blocked(p):
 			continue
 		if player != null and p.distance_to(player.global_position) < 4.0:
@@ -1813,12 +2064,13 @@ func _tower_tick(delta: float) -> void:
 	# Floor clear fires once, the moment the last zombie dies.
 	if not _tower_cleared and zombies.is_empty():
 		_tower_floor_cleared()
-	# Floor 3 stairwell (v1.13.0): the door to the next floor is locked
-	# until floor 3 ships — it tells the player so, and does nothing.
-	if _tower_floor == 2 and player != null:
-		var f3 := Vector3(arena_half - 1.5, 0, 0)
-		if player.global_position.distance_to(f3) < TowerData.DOOR_RANGE:
-			_show_prompt("FLOOR 3 — LOCKED UNTIL FLOOR 3 SHIPS", "")
+	# Next-floor stairwell (east wall): locked until that floor ships.
+	# Floor 2 -> Floor 3 locked; Floor 3 -> Floor 4 locked.
+	if player != null and (_tower_floor == 2 or _tower_floor == 3):
+		var next_door := Vector3(arena_half - 1.5, 0, 0)
+		if player.global_position.distance_to(next_door) < TowerData.DOOR_RANGE:
+			var next_floor := _tower_floor + 1
+			_show_prompt("FLOOR %d — LOCKED UNTIL FLOOR %d SHIPS" % [next_floor, next_floor], "")
 			return
 	# Stairwell prompt: leave once the floor is clear, otherwise the
 	# door tells the player what is left to do.
@@ -1854,7 +2106,13 @@ func _enter_tower() -> void:
 	if state != "roam":
 		return
 	var floor := TowerData.next_enterable_floor(int(save_data.get("tower_floor", 0)))
-	GameSave.launch_level = Levels.TOWER_F1_INDEX if floor == 1 else Levels.TOWER_F2_INDEX
+	match floor:
+		3:
+			GameSave.launch_level = Levels.TOWER_F3_INDEX
+		2:
+			GameSave.launch_level = Levels.TOWER_F2_INDEX
+		_:
+			GameSave.launch_level = Levels.TOWER_F1_INDEX
 	GameSave.launch_run = {}
 	_fade_out_and_change_scene()
 

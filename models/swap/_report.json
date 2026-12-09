@@ -3298,5 +3298,236 @@
   "problems": [],
   "src": "models/swap_src/office-furniture-set/office-furniture-set.glb",
   "bytes": 2008092
+ },
+ "security_camera": {
+  "tris": 12949,
+  "src_size": [
+   1.59,
+   2.12,
+   3.31
+  ],
+  "src_min": [
+   -0.51,
+   -0.72,
+   -0.32
+  ],
+  "meshes": 12,
+  "nodes": 22,
+  "size": [
+   0.32,
+   0.42,
+   0.66
+  ],
+  "min": [
+   -0.16,
+   0.0,
+   -0.33
+  ],
+  "max": [
+   0.16,
+   0.42,
+   0.33
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192122.139691998Z-54-cartoon_security_camera_animated.glb",
+  "bytes": 632628
+ },
+ "security_monitor_bank": {
+  "tris": 4616,
+  "src_size": [
+   1.77,
+   1.9,
+   0.14
+  ],
+  "src_min": [
+   -0.88,
+   0.0,
+   -0.07
+  ],
+  "meshes": 4,
+  "nodes": 6,
+  "size": [
+   1.42,
+   1.52,
+   0.11
+  ],
+  "min": [
+   -0.71,
+   0.0,
+   -0.06
+  ],
+  "max": [
+   0.71,
+   1.52,
+   0.06
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192318.602151642Z-56-model.glb",
+  "bytes": 225096
+ },
+ "security_cctv_camera": {
+  "tris": 1372,
+  "src_size": [
+   0.21,
+   0.39,
+   0.68
+  ],
+  "src_min": [
+   -0.11,
+   0.0,
+   -0.34
+  ],
+  "meshes": 5,
+  "nodes": 7,
+  "size": [
+   0.11,
+   0.19,
+   0.34
+  ],
+  "min": [
+   -0.05,
+   0.0,
+   -0.17
+  ],
+  "max": [
+   0.05,
+   0.19,
+   0.17
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192342.667311774Z-57-model.glb",
+  "bytes": 70008
+ },
+ "security_body_scanner": {
+  "tris": 7512,
+  "src_size": [
+   1.32,
+   2.39,
+   0.75
+  ],
+  "src_min": [
+   -0.66,
+   0.0,
+   -0.38
+  ],
+  "meshes": 7,
+  "nodes": 9,
+  "size": [
+   1.19,
+   2.15,
+   0.68
+  ],
+  "min": [
+   -0.59,
+   0.0,
+   -0.34
+  ],
+  "max": [
+   0.59,
+   2.15,
+   0.34
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192406.848160423Z-58-model.glb",
+  "bytes": 344560
+ },
+ "security_turnstile": {
+  "tris": 1064,
+  "src_size": [
+   1.0,
+   1.13,
+   1.15
+  ],
+  "src_min": [
+   -0.5,
+   0.0,
+   -0.58
+  ],
+  "meshes": 5,
+  "nodes": 8,
+  "size": [
+   1.0,
+   1.13,
+   1.15
+  ],
+  "min": [
+   -0.5,
+   0.0,
+   -0.58
+  ],
+  "max": [
+   0.5,
+   1.13,
+   0.58
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192425.715042357Z-59-model.glb",
+  "bytes": 48084
+ },
+ "security_locker": {
+  "tris": 980,
+  "src_size": [
+   0.32,
+   1.83,
+   0.48
+  ],
+  "src_min": [
+   0.0,
+   0.0,
+   -0.46
+  ],
+  "meshes": 5,
+  "nodes": 14,
+  "size": [
+   0.32,
+   1.83,
+   0.48
+  ],
+  "min": [
+   -0.16,
+   0.0,
+   -0.24
+  ],
+  "max": [
+   0.16,
+   1.83,
+   0.24
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192447.232198566Z-60-locker.glb",
+  "bytes": 48364
+ },
+ "security_light": {
+  "tris": 4668,
+  "src_size": [
+   0.32,
+   0.53,
+   0.42
+  ],
+  "src_min": [
+   -0.16,
+   -0.36,
+   -0.03
+  ],
+  "meshes": 2,
+  "nodes": 3,
+  "size": [
+   0.32,
+   0.53,
+   0.42
+  ],
+  "min": [
+   -0.16,
+   0.0,
+   -0.21
+  ],
+  "max": [
+   0.16,
+   0.53,
+   0.21
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T193117.681223072Z-70-security-light.glb",
+  "bytes": 144732
  }
 }

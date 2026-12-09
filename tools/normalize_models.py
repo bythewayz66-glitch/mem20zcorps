@@ -146,10 +146,23 @@ def decode_accessor(doc, buffers, acc_idx):
     stride = bv.get("byteStride") or csize * ncomp
     base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
     raw = buffers[bv.get("buffer", 0)]
+    normalized = bool(acc.get("normalized", False))
     out = []
     for i in range(acc["count"]):
         vals = struct.unpack_from("<" + fmt * ncomp, raw, base + i * stride)
-        out.extend(vals)
+        if normalized:
+            if comp == 5120:      # BYTE
+                out.extend(max(-1.0, v / 127.0) for v in vals)
+            elif comp == 5121:    # UNSIGNED_BYTE
+                out.extend(v / 255.0 for v in vals)
+            elif comp == 5122:    # SHORT
+                out.extend(max(-1.0, v / 32767.0) for v in vals)
+            elif comp == 5123:    # UNSIGNED_SHORT
+                out.extend(v / 65535.0 for v in vals)
+            else:
+                out.extend(float(v) for v in vals)
+        else:
+            out.extend(vals)
     return out
 
 
@@ -223,6 +236,17 @@ def aabb_of(doc, buffers, node_set):
         for prim in mesh.get("primitives", []):
             pos = accs[prim["attributes"]["POSITION"]]
             lo, hi = pos["min"], pos["max"]
+            if pos.get("normalized", False):
+                comp = pos.get("componentType")
+                denom = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}.get(comp)
+                if denom:
+                    def _dnorm(v):
+                        v = float(v)
+                        if -1.5 <= v <= 1.5:
+                            return v
+                        return max(-1.0, v / denom) if comp in (5120, 5122) else v / denom
+                    lo = [_dnorm(v) for v in lo]
+                    hi = [_dnorm(v) for v in hi]
             for cx in (lo[0], hi[0]):
                 for cy in (lo[1], hi[1]):
                     for cz in (lo[2], hi[2]):
@@ -821,6 +845,23 @@ MANIFEST = [
          "dark": [0.06, 0.06, 0.07, 1.0],    # near-black patches
          "black": [0.01, 0.01, 0.01, 1.0],   # nose
      }},
+    # --- tower floor 3 (v1.14.0, security) ----------------------------------------
+    # Sources are in models/swap_src/ (committed in repo). Sizes tuned to
+    # real-world metres for a 30x30 m security floor.
+    # 54: cartoon camera (Jungle Jim) — big units, scaled down to wall-prop size.
+    {"out": "security_camera", "src": "*54-cartoon_security_camera_animated*", "scale": 0.2},
+    # 56: monitor bank (generic filename, identity by sequence) — normalized short coords.
+    {"out": "security_monitor_bank", "src": "*56-model*", "scale": 0.8},
+    # 57: CCTV camera (generic filename, identity by sequence) — normalized short coords.
+    {"out": "security_cctv_camera", "src": "*57-model*", "scale": 0.5},
+    # 58: body scanner / walk-through arch (generic filename, identity by sequence).
+    {"out": "security_body_scanner", "src": "*58-model*", "scale": 0.9},
+    # 59: security turnstile (generic filename, identity by sequence).
+    {"out": "security_turnstile", "src": "*59-model*", "scale": 1.0},
+    # 60: locker — already metre-scale.
+    {"out": "security_locker", "src": "*60-locker*", "scale": 1.0},
+    # 70: security light — already metre-scale.
+    {"out": "security_light", "src": "*70-security-light*", "scale": 1.0},
 ]
 
 

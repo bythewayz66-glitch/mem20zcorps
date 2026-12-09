@@ -33,7 +33,7 @@ func _solid_dist(p: Vector3, solids: Array) -> float:
 
 func _init() -> void:
 	# Level table + tower data.
-	_check("Levels has 8 entries", Levels.count() == 8)
+	_check("Levels has 9 entries (floor 3 added)", Levels.count() == 9)
 	_check("TOWER_F2_INDEX is 7", Levels.TOWER_F2_INDEX == 7)
 	var f2l := Levels.get_level(Levels.TOWER_F2_INDEX)
 	_check("floor 2 level layout is tower", String(f2l["layout"]) == "tower")
@@ -47,7 +47,7 @@ func _init() -> void:
 	_check("exec dmg mul is 1.5", is_equal_approx(TowerData.EXEC_DMG_MUL, 1.5))
 	_check("next floor after 0 is 1", TowerData.next_enterable_floor(0) == 1)
 	_check("next floor after 1 is 2", TowerData.next_enterable_floor(1) == 2)
-	_check("next floor after 2 replays 2", TowerData.next_enterable_floor(2) == 2)
+	_check("next floor after 2 is 3 (floor 3 now built)", TowerData.next_enterable_floor(2) == 3)
 
 	# Employee baseline: boot floor 1 and record one zombie's stats.
 	GameSave.launch_level = Levels.TOWER_F1_INDEX
@@ -207,7 +207,7 @@ func _init() -> void:
 	_check("door prompt names floor 2 after floor 1 cleared", town._prompt_label.visible and town._prompt_label.text.contains("FLOOR 2"))
 	town.save_data["tower_floor"] = 2
 	town._roam_tick(0.1)
-	_check("door prompt replays floor 2 after floor 2 cleared", town._prompt_label.visible and town._prompt_label.text.contains("FLOOR 2"))
+	_check("door prompt names floor 3 after floor 2 cleared (floor 3 now built)", town._prompt_label.visible and town._prompt_label.text.contains("FLOOR 3"))
 	town.player.position = Vector3(0, 0.2, 0)
 	town._roam_tick(0.1)
 	_check("door prompt hides when walking away", not town._prompt_label.visible)

@@ -19,7 +19,7 @@ func _check(label: String, cond: bool) -> void:
 
 func _init() -> void:
 	# Level table + tower data.
-	_check("Levels has 8 entries", Levels.count() == 8)
+	_check("Levels has 9 entries (floor 3 added)", Levels.count() == 9)
 	_check("TOWN_INDEX is 5", Levels.TOWN_INDEX == 5)
 	_check("TOWER_F1_INDEX is 6", Levels.TOWER_F1_INDEX == 6)
 	_check("TOWER_F2_INDEX is 7", Levels.TOWER_F2_INDEX == 7)

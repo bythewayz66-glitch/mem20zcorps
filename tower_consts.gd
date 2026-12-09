@@ -7,11 +7,13 @@ extends RefCounted
 ## Dec 8, 2026: the quest ends with the player keeping the fireball power
 ## and a rooftop boss fight (boss identity still Jesse's call).
 
-# Floor definitions, in quest order. Floors 1-2 are built (v1.11.0, v1.13.0);
-# later floors add an entry here and a builder case in game.gd.
+# Floor definitions, in quest order. Floors 1-3 are built (v1.11.0, v1.13.0,
+# v1.14.0); later floors add an entry here and a builder case in game.gd.
 # count = zombies on the floor; hiders = zombies that stand dormant until
 # the player gets within HIDER_RANGE (they hide among the desks).
 # kind "exec" (floor 2): tougher, slower, harder-hitting executives.
+# kind "security" (floor 3): fastest zombie type so far, fit guards plus
+# a single guard captain spawned separately in the security office.
 const FLOORS: Array = [
 	{
 		"floor": 1, "name": "OPENCODE INC — FLOOR 1",
@@ -22,6 +24,11 @@ const FLOORS: Array = [
 		"floor": 2, "name": "OPENCODE INC — FLOOR 2",
 		"count": 30, "hiders": 10, "kind": "exec",
 		"desc": "Execs. Tougher, slower, hit harder. Some hide behind desks and under the boardroom table.",
+	},
+	{
+		"floor": 3, "name": "OPENCODE INC — FLOOR 3",
+		"count": 25, "hiders": 8, "kind": "security",
+		"desc": "Security. Fast, trained guards and a captain in the security office. Some hide in lockers and the break room.",
 	},
 ]
 
@@ -35,6 +42,20 @@ const EXEC_HP_MUL := 1.5
 const EXEC_SPEED_MUL := 0.85
 const EXEC_DMG_MUL := 1.5
 const EXEC_SCORE := 150
+# Security guard tuning (v1.14.0, Jesse Dec 8, 2026): 1.25x employee HP,
+# fastest zombie type so far, hits harder than employees but less than execs.
+# Employee baseline (wave 1, tower hp_mul 1.15 / speed_mul 1.1): 57.5 HP,
+# 1.87 speed, 9 damage. Guards land at ~71.9 HP, ~2.15 speed, ~11 damage.
+const SECURITY_HP_MUL := 1.252
+const SECURITY_SPEED_MUL := 1.15
+const SECURITY_DMG_MUL := 1.222
+const SECURITY_SCORE := 125
+# Guard captain (v1.14.0): single tougher zombie in the security office,
+# ~3x employee HP, guard-like speed, heavier hit than guards.
+const CAPTAIN_HP_MUL := 3.0
+const CAPTAIN_SPEED_MUL := 1.15
+const CAPTAIN_DMG_MUL := 1.778
+const CAPTAIN_SCORE := 200
 
 
 static func floor_def(floor: int) -> Dictionary:
