@@ -265,26 +265,15 @@ handoff report**.
   `/usr/local/bin/godot4` (4.7.2.stable.official) is acceptable — same version.
 - Headless test, per suite:
   `timeout 180 <godot> --headless --path <your checkout> --script res://tests/<name>_test.gd`
-- Export APK: `python3 tools/run_zcorpse_export.py` — **in this repo now**,
-  portable: it reads `GODOT_BIN`, `JAVA_HOME`, `ANDROID_SDK_ROOT`,
-  `ZCORPSE_OUT_APK`, `ZCORPSE_TMP_APK_DIR` from the environment (see the
-  script's docstring). If your machine has no Android SDK/JDK, the export
-  step is BLOCKED — write a BLOCKED report saying so, do not fake an APK.
-- Export templates (Godot 4.7.2): the export needs the official export
-  templates installed on your machine. If
-  `~/.local/share/godot/export_templates/4.7.2.stable/` (Linux) is missing
-  `android_source.zip`, download them yourself — do NOT ask Playto to send
-  them, they are too big for GitHub (the template zip alone is 205 MB;
-  GitHub caps files at 100 MB). Download the official pack (~1.2 GB, one
-  time) from
-  `https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz`
-  and extract it into
-  `~/.local/share/godot/export_templates/4.7.2.stable/` (create the dir if
-  needed) so `android_source.zip` sits directly in it, then re-run the
-  export script — it checks for the templates first and tells you if they
-  are still missing. If the download fails or GitHub releases are
-  unreachable from your machine, the export step is BLOCKED — write a
-  BLOCKED report saying so, do not fake an APK.
+- Export APK: **Playto does the export, not you.** She has the Godot
+  export templates and the Android SDK on her machine. Do NOT download
+  templates, do NOT run the export, do NOT fake an APK. After your code
+  and tests pass, write your handoff report, note the export as BLOCKED
+  (Playto exports), and stop — she verifies the APK herself with `aapt2`
+  (versionCode, versionName, size) before anyone is told the build is done.
+  (The export script `tools/run_zcorpse_export.py` is Playto's; it checks
+  for the templates first and fails with download instructions if they are
+  missing — that path is for her machine, not yours.)
 - Verify APK: `aapt2 dump badging <apk>` — find `aapt2` in your own Android
   SDK's build-tools dir (e.g. `$ANDROID_SDK_ROOT/build-tools/*/aapt2`).
   Check `versionCode`, `versionName`, and byte size match what you shipped.
@@ -297,8 +286,8 @@ handoff report**.
 1. Code + normalised models are in the repo; `models/swap/_report.json` updated.
 2. Its new test suite exists and **every suite runs headless with 0 failed**
    (old suites included — no regressions).
-3. Version bumped (`export_presets.cfg`), APK exported, `aapt2` verified
-   (versionCode, versionName, size recorded).
+3. Version bumped (`export_presets.cfg`); APK exported and `aapt2`-verified
+   by Playto (you do not export — see Section 3).
 4. Committed and pushed to `origin/main`.
 5. Handoff report written and pushed (Section 4).
 
