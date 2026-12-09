@@ -4585,5 +4585,38 @@
   "problems": [],
   "src": "models/swap_src/browser-download-20261208T192847.614980832Z-66-specimen-rack.glb",
   "bytes": 428256
+ },
+ "openclaw_robot": {
+  "tris": 2488,
+  "src_size": [
+   1.0496,
+   2.1238,
+   0.797
+  ],
+  "src_min": [
+   -0.5248,
+   0.0,
+   -0.3936
+  ],
+  "meshes": 1,
+  "nodes": 31,
+  "size": [
+   1.0496,
+   2.1238,
+   0.797
+  ],
+  "min": [
+   -0.5248,
+   0.0,
+   -0.3985
+  ],
+  "max": [
+   0.5248,
+   2.1238,
+   0.3985
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T192057.875300835Z-53-low_poly_robot_-_rigged__animated_free.glb",
+  "bytes": 381780
  }
 }

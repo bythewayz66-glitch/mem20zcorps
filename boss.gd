@@ -7,6 +7,7 @@ extends Node3D
 ## procedural, and the death fall mirrors the zombie. Movement and hits are
 ## distance-based like the zombie — no physics body, works headless and on
 ## phones. Spawns on wave 5 and every 5th wave after that, yard only.
+## Also supports OpenClaw (v1.18.0, tower roof final boss) via setup_openclaw().
 
 signal died(b: Boss)
 
@@ -23,6 +24,12 @@ const FENCE_DAMAGE := 40.0
 const PLAYER_DAMAGE := 35.0
 const SPEED := 1.0
 
+const OPENCLAW_GLB_PATH := "res://models/swap/openclaw_robot.glb"
+const OPENCLAW_BASE_SCALE := 2.2
+# Normalized robot: grounded at y=0, height ~2.12m in model space.
+const OPENCLAW_MODEL_HALF_HEIGHT := 0.0
+const OPENCLAW_HEAD_LOCAL := 1.8
+
 var game: Node = null
 var hp := BASE_HP
 var max_hp := BASE_HP
@@ -32,6 +39,8 @@ var score_value := SCORE_VALUE
 var token_drop := TOKEN_DROP
 var state := "walk"
 var alive := true
+var kind := "gorethax"
+var boss_name := "GORETHAX"
 
 var _attack_cd := 0.0
 var _groan_cd := 0.0
@@ -65,15 +74,27 @@ func _ready() -> void:
 
 
 func _build_model() -> void:
-	scale = Vector3(BASE_SCALE, BASE_SCALE, BASE_SCALE)
-	var glb := load(GLB_PATH) as PackedScene
+	# Clear any previous model (supports setup_openclaw() after default _ready build).
+	for c in get_children():
+		if c is Node3D and c.name != "":
+			# keep nothing from previous model builds; boss has no other Node3D children
+			c.queue_free()
+	_mesh = null
+	var path := GLB_PATH
+	var base_scale := BASE_SCALE
+	var lift := MODEL_HALF_HEIGHT
+	if kind == "openclaw":
+		path = OPENCLAW_GLB_PATH
+		base_scale = OPENCLAW_BASE_SCALE
+		lift = OPENCLAW_MODEL_HALF_HEIGHT
+	scale = Vector3(base_scale, base_scale, base_scale)
+	var glb := load(path) as PackedScene
 	if glb == null:
-		push_error("Boss GLB missing: " + GLB_PATH)
+		push_error("Boss GLB missing: " + path)
 		return
 	var inst := glb.instantiate() as Node3D
-	# The GLB is one node ("output_unwrapped") holding one mesh. Lift the
-	# whole instance so the model's feet (y -0.89) sit on the ground.
-	inst.position = Vector3(0, MODEL_HALF_HEIGHT, 0)
+	# Lift so the model's feet sit on the ground (Gorethax needs lift; OpenClaw is grounded).
+	inst.position = Vector3(0, lift, 0)
 	add_child(inst)
 	var stack: Array = [inst]
 	while not stack.is_empty():
@@ -82,7 +103,8 @@ func _build_model() -> void:
 			stack.append(c)
 		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 			_mesh = n
-			break
+			if kind != "openclaw":
+				break
 
 
 func setup(appearance: int) -> void:
@@ -92,6 +114,21 @@ func setup(appearance: int) -> void:
 	damage = PLAYER_DAMAGE
 	score_value = SCORE_VALUE
 	token_drop = TOKEN_DROP
+	kind = "gorethax"
+	boss_name = "GORETHAX"
+
+
+func setup_openclaw() -> void:
+	kind = "openclaw"
+	boss_name = "OPENCLAW"
+	max_hp = TowerData.OPENCLAW_HP
+	hp = max_hp
+	speed = TowerData.OPENCLAW_SPEED
+	damage = TowerData.OPENCLAW_DAMAGE
+	score_value = TowerData.OPENCLAW_SCORE
+	token_drop = TowerData.OPENCLAW_TOKENS
+	# Always ensure the OpenClaw model is loaded (ready() may have built default).
+	_build_model()
 
 
 func is_alive() -> bool:
@@ -99,7 +136,10 @@ func is_alive() -> bool:
 
 
 func head_height() -> float:
-	return global_position.y + HEAD_LOCAL * scale.y
+	var hl := HEAD_LOCAL
+	if kind == "openclaw":
+		hl = OPENCLAW_HEAD_LOCAL
+	return global_position.y + hl * scale.y
 
 
 func take_damage(amount: float, headshot: bool) -> bool:

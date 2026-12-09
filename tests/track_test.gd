@@ -19,7 +19,7 @@ func _check(label: String, cond: bool) -> void:
 
 
 func _init() -> void:
-	_check("Levels has 12 entries (floor 5 added)", Levels.count() == 12)
+	_check("Levels has 13 entries (roof added)", Levels.count() == 13)
 	_check("TRACK_INDEX is 10", Levels.TRACK_INDEX == 10)
 	var tl := Levels.get_level(Levels.TRACK_INDEX)
 	_check("track level layout is track", String(tl["layout"]) == "track")

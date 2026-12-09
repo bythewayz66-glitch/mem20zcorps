@@ -74,6 +74,7 @@ var _tower_solids: Array = []
 var _tower_hider_anchors: Array = []
 var _tower_captain_anchor: Vector3 = Vector3.ZERO
 var _tower_cleared := false
+var _roof_cleared := false
 var _tower_def: Dictionary = {}
 var _tower_floor := 1
 var _prompt_action := ""
@@ -200,6 +201,19 @@ func _ready() -> void:
 		kills = 0
 		wave = 1
 		_show_banner("RACE TRACK — DRIVING LOCKED")
+	elif String(level["layout"]) == "roof":
+		# Roof boss arena (v1.18.0): OpenClaw final fight.
+		state = "roof"
+		score = 0
+		kills = 0
+		wave = 1
+		_roof_cleared = bool(save_data.get("roof_cleared", false))
+		if not _roof_cleared:
+			_spawn_openclaw_boss()
+			_show_banner("OPENCLAW — ROOF BOSS")
+			_show_cutscene("OPENCLAW — THE TOWER'S FINAL BOSS")
+		else:
+			_show_banner("ROOF — OPENCLAW DEFEATED")
 	else:
 		_apply_home_upgrades()
 		# Resume a saved run, or start fresh.
@@ -448,6 +462,8 @@ func _build_arena() -> void:
 			_build_tower_floor()
 		"track":
 			_build_track_course()
+		"roof":
+			_build_roof_arena()
 
 
 func _build_fence() -> void:
@@ -785,12 +801,12 @@ func _build_tower_floor5() -> void:
 	# Roof door (east wall): locked until roof ships.
 	_box(self, Vector3(0.25, 3.0, 2.4), Vector3(h - 0.25, 1.5, 0), stair_mat, false)
 	var roof_sign := Label3D.new()
-	roof_sign.text = "ROOF — LOCKED"
+	roof_sign.text = "ROOF ACCESS"
 	roof_sign.font_size = 96
 	roof_sign.pixel_size = 0.008
 	roof_sign.position = Vector3(h - 0.35, 3.4, 0)
 	roof_sign.rotation.y = -PI / 2.0
-	roof_sign.modulate = Color(1.0, 0.5, 0.3)
+	roof_sign.modulate = Color(0.6, 0.95, 0.85)
 	add_child(roof_sign)
 
 	# --- Green glow (code): emissive panels + green point lights. ---
@@ -1874,6 +1890,9 @@ func _build_player() -> void:
 	if String(level["layout"]) == "tower":
 		# Tower floor: in through the south door, stairwell to the north.
 		player.position = Vector3(0, 0.2, arena_half - 2)
+	if String(level["layout"]) == "roof":
+		# Roof: arrive from the stairhouse.
+		player.position = Vector3(0, 0.2, -3.5)
 	add_child(player)
 	player.sensitivity = float(GameOptions.getv("sensitivity", 1.0))
 	player.died.connect(_on_player_died)
@@ -1884,6 +1903,7 @@ func _build_player() -> void:
 	var av: Dictionary = save_data["avatar"]
 	player.apply_avatar(int(av.get("outfit", 0)), int(av.get("hat", 0)))
 	player.apply_arms(int(av.get("arms", 0)))
+	player.glide_unlocked = has_power("glide")
 	player.set_view_mode(0)
 
 
@@ -2254,6 +2274,7 @@ func _spawn_boss() -> void:
 	add_child(b)
 	b.died.connect(_on_boss_died)
 	boss = b
+	_boss_label.text = b.boss_name
 	_show_banner("GORETHAX HAS RISEN")
 	_show_cutscene("GORETHAX HAS RISEN — THE CHAINBOUND DEVOURER")
 	_boss_box.visible = true
@@ -2265,13 +2286,17 @@ func _on_boss_died(b: Boss) -> void:
 		boss = null
 	kills += 1
 	score += b.score_value
-	score += 100 * wave  # Wave-clear-style bonus for felling the boss.
+	if b.kind == "gorethax":
+		score += 100 * wave  # Wave-clear-style bonus for felling the boss.
 	for i in range(b.token_drop):
 		var off := Vector3(_rng.randf_range(-1.5, 1.5), 0, _rng.randf_range(-1.5, 1.5))
 		spawn_token(b.global_position + off, 1)
 	_boss_box.visible = false
-	_show_banner("GORETHAX SLAIN!  +50 TOKENS")
-	_show_cutscene("GORETHAX SLAIN — THE YARD IS YOURS")
+	if b.kind == "openclaw":
+		_roof_openclaw_defeated()
+	else:
+		_show_banner("GORETHAX SLAIN!  +50 TOKENS")
+		_show_cutscene("GORETHAX SLAIN — THE YARD IS YOURS")
 	_update_hud_all()
 
 
@@ -2390,12 +2415,15 @@ func _tower_tick(delta: float) -> void:
 	if not _tower_cleared and zombies.is_empty():
 		_tower_floor_cleared()
 	# Next-floor/roof door (east wall): locked until that level ships.
-	# Floor 2-4 -> next floor locked; Floor 5 -> roof locked.
+	# Floor 2-4 -> next floor locked; Floor 5 -> roof (ships now).
 	if player != null and (_tower_floor == 2 or _tower_floor == 3 or _tower_floor == 4 or _tower_floor == 5):
 		var next_door := Vector3(arena_half - 1.5, 0, 0)
 		if player.global_position.distance_to(next_door) < TowerData.DOOR_RANGE:
 			if _tower_floor == 5:
-				_show_prompt("ROOF — LOCKED UNTIL ROOF SHIPS", "")
+				if _tower_cleared:
+					_show_prompt("ENTER ROOF  [E]", "enter_roof")
+				else:
+					_show_prompt("ROOF — CLEAR FLOOR 5 FIRST", "")
 			else:
 				var next_floor := _tower_floor + 1
 				_show_prompt("FLOOR %d — LOCKED UNTIL FLOOR %d SHIPS" % [next_floor, next_floor], "")
@@ -2468,6 +2496,32 @@ func _exit_tower() -> void:
 	_fade_out_and_change_scene()
 
 
+func _enter_roof() -> void:
+	if state != "tower" or not _tower_cleared:
+		return
+	GameSave.launch_level = Levels.ROOF_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _exit_roof_stairs() -> void:
+	if state != "roof":
+		return
+	GameSave.launch_level = Levels.TOWER_F5_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _roof_jump_off() -> void:
+	if state != "roof":
+		return
+	# Jump-off: glide to the street. If glide is unlocked, the player
+	# has it; we return to town at street level.
+	GameSave.launch_level = Levels.TOWN_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
 func _enter_track() -> void:
 	if state != "roam":
 		return
@@ -2490,6 +2544,134 @@ func _track_tick(delta: float) -> void:
 	if player != null and player.global_position.distance_to(exit_pos) < TowerData.DOOR_RANGE:
 		_show_prompt("LEAVE TRACK  [E]  (DRIVING ARRIVES WITH CAR BUILD)", "exit_track")
 	elif _prompt_action == "exit_track":
+		_hide_prompt()
+
+
+func _build_roof_arena() -> void:
+	var h := arena_half
+	var roof_mat := _mat(Color(0.20, 0.20, 0.22))
+	var wall_mat := _mat(Color(0.28, 0.28, 0.30), 0.6, 0.1)
+	var block_mat := _mat(Color(0.24, 0.24, 0.27))
+	# Roof floor
+	_box(self, Vector3(h * 2, 0.4, h * 2), Vector3(0, -0.1, 0), roof_mat, true)
+	# Parapet walls (leave a jump-off gap on the south side, center).
+	var gap := 3.0
+	# North parapet
+	_box(self, Vector3(h * 2, 1.4, 0.5), Vector3(0, 0.7, -h), wall_mat, true)
+	# South parapet with gap
+	var seg := (h * 2 - gap) / 2.0
+	_box(self, Vector3(seg, 1.4, 0.5), Vector3(-(gap / 2.0 + seg / 2.0), 0.7, h), wall_mat, true)
+	_box(self, Vector3(seg, 1.4, 0.5), Vector3((gap / 2.0 + seg / 2.0), 0.7, h), wall_mat, true)
+	# East/West parapets
+	_box(self, Vector3(0.5, 1.4, h * 2), Vector3(-h, 0.7, 0), wall_mat, true)
+	_box(self, Vector3(0.5, 1.4, h * 2), Vector3(h, 0.7, 0), wall_mat, true)
+
+	# Rooftop block / stairhouse (center-north)
+	_box(self, Vector3(8.0, 4.0, 6.0), Vector3(0, 2.0, -8.0), block_mat, true)
+	# Door on south face of stairhouse (stairs down)
+	var door_mat := _mat(Color(0.35, 0.55, 0.45), 0.4, 0.2)
+	_box(self, Vector3(2.0, 2.6, 0.2), Vector3(0, 1.3, -5.0), door_mat, false)
+	var stair_sign := Label3D.new()
+	stair_sign.text = "STAIRS DOWN"
+	stair_sign.font_size = 96
+	stair_sign.pixel_size = 0.008
+	stair_sign.position = Vector3(0, 3.1, -4.8)
+	stair_sign.modulate = Color(0.6, 1.0, 0.8)
+	add_child(stair_sign)
+
+	# Jump-off marker at south gap (outside edge)
+	var jump_sign := Label3D.new()
+	jump_sign.text = "JUMP OFF (GLIDE)"
+	jump_sign.font_size = 96
+	jump_sign.pixel_size = 0.008
+	jump_sign.position = Vector3(0, 2.0, h - 0.6)
+	jump_sign.rotation.y = PI
+	jump_sign.modulate = Color(1.0, 0.85, 0.3)
+	add_child(jump_sign)
+
+	# Cover blocks (code props)
+	_box(self, Vector3(2.0, 1.2, 1.2), Vector3(-8, 0.6, 4), _mat(Color(0.30, 0.28, 0.26)), true)
+	_box(self, Vector3(2.0, 1.2, 1.2), Vector3(8, 0.6, 4), _mat(Color(0.30, 0.28, 0.26)), true)
+	_box(self, Vector3(1.4, 1.0, 2.2), Vector3(-6, 0.5, -1), _mat(Color(0.26, 0.30, 0.28)), true)
+	_box(self, Vector3(1.4, 1.0, 2.2), Vector3(6, 0.5, -1), _mat(Color(0.26, 0.30, 0.28)), true)
+
+	# Roof lights
+	for lp in [Vector3(-10, 6.0, -10), Vector3(10, 6.0, -10), Vector3(-10, 6.0, 10), Vector3(10, 6.0, 10), Vector3(0, 8.0, 0)]:
+		_porch_lights.append(_light(self, lp, Color(0.85, 0.9, 1.0), 2.0, 24.0))
+	# Red warning glow near jump-off
+	_porch_lights.append(_light(self, Vector3(0, 3.0, h - 2.0), Color(1.0, 0.45, 0.25), 1.4, 10.0))
+
+	# Markers for prompts / logic
+	var stairs_marker := Node3D.new()
+	stairs_marker.name = "RoofStairs"
+	stairs_marker.position = Vector3(0, 0, -4.5)
+	add_child(stairs_marker)
+	var jump_marker := Node3D.new()
+	jump_marker.name = "RoofJumpOff"
+	jump_marker.position = Vector3(0, 0, h - 1.0)
+	add_child(jump_marker)
+
+
+func _spawn_openclaw_boss() -> void:
+	if boss != null and boss.is_alive():
+		return
+	var b := Boss.new()
+	b.game = self
+	b.position = Vector3(0, 0, 2.0)
+	b.kind = "openclaw"
+	b.boss_name = "OPENCLAW"
+	add_child(b)
+	b.setup_openclaw()
+	b.died.connect(_on_boss_died)
+	boss = b
+	_boss_label.text = b.boss_name
+	_boss_box.visible = true
+	_update_hud_all()
+
+
+func _roof_openclaw_defeated() -> void:
+	_roof_cleared = true
+	_show_banner("OPENCLAW SLAIN!  GLIDE UNLOCKED")
+	_show_cutscene("OPENCLAW SLAIN — THE ROOF IS YOURS")
+	unlock_power("glide")
+	save_data["roof_cleared"] = true
+	GameSave.write_save(save_data)
+	_update_hud_all()
+
+
+func _roof_tick(_delta: float) -> void:
+	if player == null:
+		return
+	var stairs := get_node_or_null("RoofStairs") as Node3D
+	var jump := get_node_or_null("RoofJumpOff") as Node3D
+	var boss_alive := boss != null and boss.is_alive()
+
+	# Physical fall off the roof: if cleared, glide/jump to street; if not, respawn on roof.
+	if player.global_position.y < -6.0:
+		if _roof_cleared or bool(save_data.get("roof_cleared", false)):
+			_roof_jump_off()
+		else:
+			player.global_position = Vector3(0, 1.0, -2.0)
+			player.velocity = Vector3.ZERO
+		return
+
+	if boss_alive:
+		# During fight: stairs available as an exit route.
+		if stairs != null and player.global_position.distance_to(stairs.global_position) < TowerData.DOOR_RANGE:
+			_show_prompt("STAIRS DOWN  [E]", "roof_stairs")
+			return
+		if _prompt_action == "roof_stairs":
+			_hide_prompt()
+		return
+
+	# After defeat: offer jump-off or stairs.
+	if jump != null and player.global_position.distance_to(jump.global_position) < TowerData.DOOR_RANGE:
+		_show_prompt("JUMP OFF TO STREET (HOLD G TO GLIDE)  [E]", "roof_jump")
+		return
+	if stairs != null and player.global_position.distance_to(stairs.global_position) < TowerData.DOOR_RANGE:
+		_show_prompt("STAIRS DOWN TO TOWER  [E]", "roof_stairs")
+		return
+	if _prompt_action == "roof_jump" or _prompt_action == "roof_stairs":
 		_hide_prompt()
 
 
@@ -2614,6 +2796,12 @@ func _do_prompt_action() -> void:
 			_enter_track()
 		"exit_track":
 			_exit_track()
+		"enter_roof":
+			_enter_roof()
+		"roof_stairs":
+			_exit_roof_stairs()
+		"roof_jump":
+			_roof_jump_off()
 
 
 func has_power(id: String) -> bool:
@@ -2627,6 +2815,8 @@ func unlock_power(id: String) -> void:
 	powers.append(id)
 	save_data["powers"] = powers
 	GameSave.write_save(save_data)
+	if id == "glide" and player != null:
+		player.glide_unlocked = true
 	_show_banner("POWER UNLOCKED: " + id.to_upper())
 	_update_hud_all()
 
@@ -2635,7 +2825,7 @@ func unlock_power(id: String) -> void:
 # A power only fires when it is unlocked (earned by clearing content)
 # and off cooldown. Each power id is also its input action name.
 func _use_power(id: String) -> void:
-	if state != "wave" and state != "roam" and state != "tower":
+	if state != "wave" and state != "roam" and state != "tower" and state != "roof":
 		return
 	if float(_power_cds.get(id, 0.0)) > 0.0:
 		return
@@ -3708,6 +3898,10 @@ func _process(delta: float) -> void:
 		return
 	if state == "track":
 		_track_tick(delta)
+		_update_hud_all()
+		return
+	if state == "roof":
+		_roof_tick(delta)
 		_update_hud_all()
 		return
 	# Breather countdown.

@@ -19,6 +19,13 @@ const DEFS := {
 		"cooldown": 2.0,
 		"unlock_hint": "CLEAR THE TOWER",
 	},
+	"glide": {
+		"name": "Glide",
+		"desc": "Hold to glide while falling (no lift)",
+		"key": "G",
+		"cooldown": 0.0,
+		"unlock_hint": "SLAY OPENCLAW",
+	},
 }
 
 

@@ -85,6 +85,15 @@ const MONSTER_SPEED_MUL := 0.589
 const MONSTER_DMG_MUL := 3.9
 const MONSTER_SCORE := 300
 
+# OpenClaw (v1.18.0, Jesse Dec 8, 2026): tower final roof boss.
+# Clearly above any one monster: 500 HP, 1.3 speed, 40 damage.
+const OPENCLAW_HP := 500.0
+const OPENCLAW_SPEED := 1.3
+const OPENCLAW_DAMAGE := 40.0
+const OPENCLAW_SCORE := 500
+const OPENCLAW_TOKENS := 75
+const OPENCLAW_NAME := "OPENCLAW"
+
 
 static func floor_def(floor: int) -> Dictionary:
 	for f in FLOORS:

@@ -54,6 +54,8 @@ var want_fire := false
 var touch_move := Vector2.ZERO
 var aim_dir := Vector3(0, 0, -1)
 var dead := false
+var glide_unlocked := false
+var gliding := false
 
 var weapons: Array = []
 var weapon_index := 0
@@ -507,10 +509,20 @@ func _physics_process(delta: float) -> void:
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	if is_on_floor():
+		gliding = false
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_VELOCITY
 	else:
-		velocity.y -= GRAVITY * delta
+		var g := GRAVITY
+		# Glide: skillful falling only (no lift, no altitude gain).
+		if glide_unlocked and velocity.y < 0.0 and Input.is_action_pressed("glide"):
+			gliding = true
+			g = GRAVITY * 0.18
+			velocity.y -= g * delta
+			velocity.y = maxf(velocity.y, -3.5)
+		else:
+			gliding = false
+			velocity.y -= g * delta
 	move_and_slide()
 	# Keep the player inside the arena.
 	if game != null:

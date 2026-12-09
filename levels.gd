@@ -9,6 +9,7 @@ extends RefCounted
 ## Level 11 is the drivable race track course (v1.16.0), entered from the
 ## town Track Lot — on foot in this build (driving locked).
 ## Level 12 is tower Floor 5 (monsters, v1.17.0).
+## Level 13 is the roof boss arena (OpenClaw, v1.18.0).
 
 const TOWN_INDEX := 5
 const TOWER_F1_INDEX := 6
@@ -17,6 +18,7 @@ const TOWER_F3_INDEX := 8
 const TOWER_F4_INDEX := 9
 const TRACK_INDEX := 10
 const TOWER_F5_INDEX := 11
+const ROOF_INDEX := 12
 
 const LEVELS: Array = [
 	{
@@ -138,6 +140,16 @@ const LEVELS: Array = [
 		"fog": Color(0.04, 0.08, 0.04), "fog_density": 0.012,
 		"sky_top": Color(0.01, 0.03, 0.01), "sky_horizon": Color(0.06, 0.14, 0.08),
 		"moon": Color(0.55, 1.0, 0.45), "ground": Color(0.10, 0.12, 0.10),
+	},
+	{
+		"name": "Opencode Inc — Roof", "short": "Tower Roof",
+		"desc": "The roof. One boss: OpenClaw. Slay it to earn Glide.",
+		"layout": "roof", "target_waves": 0,
+		"count_mul": 1.0, "hp_mul": 1.0, "speed_mul": 1.0,
+		"half": 18.0, "fence": false,
+		"fog": Color(0.06, 0.07, 0.10), "fog_density": 0.010,
+		"sky_top": Color(0.02, 0.03, 0.08), "sky_horizon": Color(0.16, 0.18, 0.26),
+		"moon": Color(0.85, 0.9, 1.0), "ground": Color(0.18, 0.18, 0.20),
 	},
 ]
 

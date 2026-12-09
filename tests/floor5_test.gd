@@ -31,7 +31,7 @@ func _solid_dist(p: Vector3, solids: Array) -> float:
 
 
 func _init() -> void:
-	_check("Levels has 12 entries (floor 5 added)", Levels.count() == 12)
+	_check("Levels has 13 entries (roof added)", Levels.count() == 13)
 	_check("TOWER_F5_INDEX is 11", Levels.TOWER_F5_INDEX == 11)
 	_check("TRACK_INDEX is 10 (track remains)", Levels.TRACK_INDEX == 10)
 	var f5l := Levels.get_level(Levels.TOWER_F5_INDEX)
@@ -189,11 +189,11 @@ func _init() -> void:
 	_check("containment cell blocks", game.tower_blocked(Vector3(-12.5, 0, 0.0)))
 	_check("central table blocks", game.tower_blocked(Vector3(0.0, 0, 0.0)))
 
-	# Roof door locked (east wall) before/after clear.
+	# Roof door (east wall): locked until cleared, then enters roof (Build 5).
 	game.player.position = Vector3(game.arena_half - 1.2, 0, 0)
 	game._tower_tick(0.1)
 	_check("roof door prompt shown at east door", game._prompt_label.visible and game._prompt_label.text.contains("ROOF"))
-	_check("roof door says locked until roof ships", game._prompt_label.text.contains("LOCKED UNTIL ROOF SHIPS"))
+	_check("roof door says clear floor 5 first before clear", game._prompt_label.text.contains("CLEAR FLOOR 5 FIRST"))
 
 	# First clear pays +150 tokens and unlocks fireball.
 	game.save_data["tower_floor"] = 4
@@ -213,6 +213,11 @@ func _init() -> void:
 	_check("first clear pays +150 tokens", int(game.save_data.get("tokens", 0)) >= 160)
 	_check("fireball unlocked on first clear", "fireball" in (game.save_data.get("powers", []) as Array))
 	_check("banner mentions fireball", game._banner.text.contains("FIREBALL"))
+	# Roof door should now offer entry to roof.
+	game.player.position = Vector3(game.arena_half - 1.2, 0, 0)
+	game._tower_tick(0.1)
+	_check("roof door offers ENTER ROOF after clear", game._prompt_label.visible and game._prompt_label.text.contains("ENTER ROOF"))
+	_check("roof prompt action is enter_roof", game._prompt_action == "enter_roof")
 
 	# Second clear does not re-award.
 	var tokens_after := int(game.save_data.get("tokens", 0))

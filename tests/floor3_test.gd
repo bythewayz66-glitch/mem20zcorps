@@ -32,7 +32,7 @@ func _solid_dist(p: Vector3, solids: Array) -> float:
 
 func _init() -> void:
 	# Level table + tower data.
-	_check("Levels has 12 entries (floor 5 added)", Levels.count() == 12)
+	_check("Levels has 13 entries (roof added)", Levels.count() == 13)
 	_check("TOWER_F3_INDEX is 8", Levels.TOWER_F3_INDEX == 8)
 	var f3l := Levels.get_level(Levels.TOWER_F3_INDEX)
 	_check("floor 3 level layout is tower", String(f3l["layout"]) == "tower")

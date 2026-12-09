@@ -898,6 +898,8 @@ MANIFEST = [
     {"out": "monster_specimen_tank", "src": "*65-specimen-tank*", "scale": 1.0},
     {"out": "monster_specimen_rack", "src": "*66-specimen-rack*", "scale": 1.0},
     {"out": "monster_bone_warrior", "src": "*67-bone-warrior*", "scale": 1.0},
+    # --- roof boss (v1.18.0) -------------------------------------------------
+    {"out": "openclaw_robot", "src": "*53-low_poly_robot*", "scale": 1.0},
 ]
 
 
