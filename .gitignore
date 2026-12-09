@@ -30,6 +30,12 @@
 # builder's manifest had these at scale 0.01 (wrong — the sources are
 # already in metres); the correct scale is 1.0, like all other track
 # pieces.
+# EXCEPTION 4 (Dec 8, 2026): the Floor 5 + roof sources ARE committed
+# too — the 7 lair decor GLBs (61-67), the hallercito skeleton zombie
+# (monster base), the Vuena robot (OpenClaw body, item 53), and the
+# Sanremo '70 detailed rally car (Jesse's pick for the drivable car
+# build, after Floor 5 + roof). The brief points at these; a fresh clone
+# needs them.
 /models/swap_src/
 
 # Test run logs
