@@ -3,7 +3,7 @@ extends RefCounted
 ## The level arenas of the ZCorpse world map. Each reuses the same wave /
 ## token / upgrade systems with its own layout, mood and difficulty tuning.
 ## Level 6 is the free-roam town (v1.7.0): no waves, the whole town is open.
-## Levels 7-9 are the tower interior (v1.11.0-v1.14.0): clear-out floors,
+## Levels 7-10 are the tower interior (v1.11.0-v1.15.0): clear-out floors,
 ## not wave levels — they are entered from the town streets, never from
 ## the world map (world_map.gd only lists levels 0-5).
 
@@ -11,6 +11,7 @@ const TOWN_INDEX := 5
 const TOWER_F1_INDEX := 6
 const TOWER_F2_INDEX := 7
 const TOWER_F3_INDEX := 8
+const TOWER_F4_INDEX := 9
 
 const LEVELS: Array = [
 	{
@@ -102,6 +103,16 @@ const LEVELS: Array = [
 		"fog": Color(0.04, 0.05, 0.07), "fog_density": 0.008,
 		"sky_top": Color(0.01, 0.02, 0.04), "sky_horizon": Color(0.08, 0.10, 0.14),
 		"moon": Color(0.75, 0.85, 1.0), "ground": Color(0.11, 0.12, 0.15),
+	},
+	{
+		"name": "Opencode Inc — Floor 4", "short": "Tower F4",
+		"desc": "The executive board floor. 12 board members and 6 aides — few, slow, very tough, heavy hits. Clear the floor.",
+		"layout": "tower", "target_waves": 0,
+		"count_mul": 1.0, "hp_mul": 1.15, "speed_mul": 1.1,
+		"half": 15.0, "fence": false,
+		"fog": Color(0.05, 0.04, 0.05), "fog_density": 0.008,
+		"sky_top": Color(0.02, 0.01, 0.03), "sky_horizon": Color(0.10, 0.08, 0.10),
+		"moon": Color(0.9, 0.82, 0.65), "ground": Color(0.13, 0.11, 0.12),
 	},
 ]
 

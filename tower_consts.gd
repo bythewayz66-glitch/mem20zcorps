@@ -7,13 +7,14 @@ extends RefCounted
 ## Dec 8, 2026: the quest ends with the player keeping the fireball power
 ## and a rooftop boss fight (boss identity still Jesse's call).
 
-# Floor definitions, in quest order. Floors 1-3 are built (v1.11.0, v1.13.0,
-# v1.14.0); later floors add an entry here and a builder case in game.gd.
+# Floor definitions, in quest order. Floors 1-4 are built (v1.11.0-v1.15.0);
+# later floors add an entry here and a builder case in game.gd.
 # count = zombies on the floor; hiders = zombies that stand dormant until
 # the player gets within HIDER_RANGE (they hide among the desks).
 # kind "exec" (floor 2): tougher, slower, harder-hitting executives.
 # kind "security" (floor 3): fastest zombie type so far, fit guards plus
 # a single guard captain spawned separately in the security office.
+# kind "board" (floor 4): fewest, toughest human zombies (old money).
 const FLOORS: Array = [
 	{
 		"floor": 1, "name": "OPENCODE INC — FLOOR 1",
@@ -29,6 +30,11 @@ const FLOORS: Array = [
 		"floor": 3, "name": "OPENCODE INC — FLOOR 3",
 		"count": 25, "hiders": 8, "kind": "security",
 		"desc": "Security. Fast, trained guards and a captain in the security office. Some hide in lockers and the break room.",
+	},
+	{
+		"floor": 4, "name": "OPENCODE INC — FLOOR 4",
+		"count": 12, "hiders": 6, "kind": "board",
+		"desc": "Executive board. Few, slow, very tough, heavy hits. Aides hide until you're close.",
 	},
 ]
 
@@ -56,6 +62,13 @@ const CAPTAIN_HP_MUL := 3.0
 const CAPTAIN_SPEED_MUL := 1.15
 const CAPTAIN_DMG_MUL := 1.778
 const CAPTAIN_SCORE := 200
+# Board tuning (v1.15.0, Jesse Dec 8, 2026): ~2x exec toughness, slower,
+# very heavy hits. Employee baseline 57.5 HP / 1.87 speed / 9 damage.
+# Board lands at ~172.5 HP, ~1.2 speed, ~27 damage.
+const BOARD_HP_MUL := 3.0
+const BOARD_SPEED_MUL := 0.642
+const BOARD_DMG_MUL := 3.0
+const BOARD_SCORE := 225
 
 
 static func floor_def(floor: int) -> Dictionary:

@@ -194,6 +194,19 @@ func make_security(is_captain: bool) -> void:
 		scale = Vector3(1.04, 1.04, 1.04)
 
 
+# Board members (tower floor 4, v1.15.0): old-money executives, heavier
+# and slower than execs. Call after _ready.
+func make_board() -> void:
+	_torso_mat.albedo_color = Color(0.10, 0.09, 0.12)
+	scale = Vector3(1.12, 1.12, 1.12)
+	var tie_mat := StandardMaterial3D.new()
+	tie_mat.albedo_color = Color(0.72, 0.58, 0.18)
+	tie_mat.roughness = 0.6
+	tie_mat.metallic = 0.2
+	var tie := _box(Vector3(0.12, 0.44, 0.04), Vector3(0, 1.18, 0.19), tie_mat)
+	tie.name = "BoardTie"
+
+
 func is_alive() -> bool:
 	return alive and state != "dying"
 

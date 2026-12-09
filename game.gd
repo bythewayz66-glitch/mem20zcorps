@@ -156,7 +156,9 @@ func _ready() -> void:
 	# Tower floor must be known BEFORE _build_arena: the builder picks
 	# the floor layout from it (v1.13.0 floor-2 ordering bug).
 	if String(level["layout"]) == "tower":
-		if level_index == Levels.TOWER_F3_INDEX:
+		if level_index == Levels.TOWER_F4_INDEX:
+			_tower_floor = 4
+		elif level_index == Levels.TOWER_F3_INDEX:
 			_tower_floor = 3
 		elif level_index == Levels.TOWER_F2_INDEX:
 			_tower_floor = 2
@@ -550,6 +552,9 @@ func _build_interior() -> void:
 
 
 func _build_tower_floor() -> void:
+	if _tower_floor == 4:
+		_build_tower_floor4()
+		return
 	if _tower_floor == 3:
 		_build_tower_floor3()
 		return
@@ -727,6 +732,140 @@ func _build_tower_floor2() -> void:
 	# Cool ceiling lights.
 	for lp in [Vector3(-7, 3.2, -6), Vector3(7, 3.2, -6), Vector3(-7, 3.2, 6), Vector3(7, 3.2, 6)]:
 		_porch_lights.append(_light(self, lp, Color(0.9, 0.95, 1.0), 1.6, 14.0))
+
+
+# Tower floor 4 (v1.15.0): a 30x30 m executive board floor. No boardroom
+# table GLB reused (Floor 2 owns it) and no leather-chair/portrait models
+# exist on disk — the boardroom is built from office furniture set pieces
+# (desks joined into a long table, chairs around it, bookshelf wall unit,
+# coatstands) plus in-code architecture (big windows, framed panels).
+func _build_tower_floor4() -> void:
+	var h := arena_half
+	var wall_mat := _mat(Color(0.16, 0.13, 0.12))
+	var floor_mat := _mat(Color(0.18, 0.13, 0.10))
+	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), floor_mat, false)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, -h), wall_mat, true)
+	_box(self, Vector3(h * 2, 4.0, 0.4), Vector3(0, 2.0, h), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(-h, 2.0, 0), wall_mat, true)
+	_box(self, Vector3(0.4, 4.0, h * 2), Vector3(h, 2.0, 0), wall_mat, true)
+	# Entry door (south, sealed) and stairwell door (north, the way out).
+	var door_mat := _mat(Color(0.09, 0.31, 0.23))
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, h - 0.25), door_mat, false)
+	var stair_mat := _mat(Color(0.55, 0.55, 0.58), 0.4, 0.7)
+	_box(self, Vector3(2.4, 3.0, 0.25), Vector3(0, 1.5, -h + 0.25), stair_mat, false)
+	var stair_sign := Label3D.new()
+	stair_sign.text = "STAIRWELL"
+	stair_sign.font_size = 96
+	stair_sign.pixel_size = 0.008
+	stair_sign.position = Vector3(0, 3.4, -h + 0.35)
+	stair_sign.modulate = Color(1.0, 0.8, 0.3)
+	add_child(stair_sign)
+	var floor_sign := Label3D.new()
+	floor_sign.text = "OPENCODE INC — FLOOR 4"
+	floor_sign.font_size = 96
+	floor_sign.pixel_size = 0.008
+	floor_sign.position = Vector3(0, 3.4, h - 0.35)
+	floor_sign.rotation.y = PI
+	floor_sign.modulate = Color(0.6, 0.95, 0.85)
+	add_child(floor_sign)
+	# Floor 5 stairwell door (east wall): locked until floor 5 ships.
+	_box(self, Vector3(0.25, 3.0, 2.4), Vector3(h - 0.25, 1.5, 0), stair_mat, false)
+	var f5_sign := Label3D.new()
+	f5_sign.text = "FLOOR 5 — LOCKED"
+	f5_sign.font_size = 96
+	f5_sign.pixel_size = 0.008
+	f5_sign.position = Vector3(h - 0.35, 3.4, 0)
+	f5_sign.rotation.y = -PI / 2.0
+	f5_sign.modulate = Color(1.0, 0.5, 0.3)
+	add_child(f5_sign)
+
+	# --- Big windows over the town (architecture, west wall). ---
+	var frame_mat := _mat(Color(0.22, 0.16, 0.10))
+	var glass_mat := _mat(Color(0.35, 0.55, 0.75), 0.1, 0.0, Color(0.25, 0.45, 0.70), 0.6)
+	for wz in [-9.0, -3.0, 3.0, 9.0]:
+		# Window opening frame
+		_box(self, Vector3(0.12, 2.4, 3.2), Vector3(-h + 0.2, 2.0, wz), frame_mat, false)
+		# Glass pane
+		_box(self, Vector3(0.06, 2.0, 2.8), Vector3(-h + 0.15, 2.0, wz), glass_mat, false)
+		# Mullions
+		_box(self, Vector3(0.14, 0.08, 3.2), Vector3(-h + 0.2, 2.0, wz), frame_mat, false)
+		_box(self, Vector3(0.14, 2.4, 0.08), Vector3(-h + 0.2, 2.0, wz), frame_mat, false)
+
+	# --- Boardroom table (desks joined into one long formation). ---
+	# Floor 2 uses boardroom_table.glb; Floor 4 must not. We form a long
+	# table from office_desk.glb pieces.
+	var table_zs := [-4.8, -3.2, -1.6, 0.0, 1.6, 3.2]
+	for tz in table_zs:
+		for tx in [-0.8, 0.8]:
+			var desk := _kilnz_instance("res://models/swap/office_desk.glb", self, Vector3(tx, 0, tz))
+			if desk != null:
+				desk.name = "BoardTableDesk"
+			_tower_solids.append({"x": tx, "z": tz, "w": 1.31, "d": 1.31})
+	# Chairs around the long table.
+	for cz in table_zs:
+		var left_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(-2.8, 0, cz))
+		if left_chair != null:
+			left_chair.rotation.y = PI / 2.0
+			left_chair.name = "BoardChair"
+		_tower_solids.append({"x": -2.8, "z": cz, "w": 0.9, "d": 0.9})
+		var right_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(2.8, 0, cz))
+		if right_chair != null:
+			right_chair.rotation.y = -PI / 2.0
+			right_chair.name = "BoardChair"
+		_tower_solids.append({"x": 2.8, "z": cz, "w": 0.9, "d": 0.9})
+	# Head/foot chairs.
+	for ez in [-6.2, 4.8]:
+		var end_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(0, 0, ez))
+		if end_chair != null:
+			end_chair.rotation.y = 0.0 if ez > 0 else PI
+			end_chair.name = "BoardChair"
+		_tower_solids.append({"x": 0.0, "z": ez, "w": 0.9, "d": 0.9})
+
+	# --- Bookshelf wall unit (west side, back) + coatstands. ---
+	var shelf := _kilnz_instance("res://models/swap/office_bookshelf.glb", self, Vector3(-10.5, 0, -12.5))
+	if shelf != null:
+		shelf.name = "BoardBookshelf"
+	_tower_solids.append({"x": -10.5, "z": -12.5, "w": 1.46, "d": 4.88})
+	var shelf2 := _kilnz_instance("res://models/swap/office_bookshelf.glb", self, Vector3(10.5, 0, -12.5))
+	if shelf2 != null:
+		shelf2.name = "BoardBookshelf"
+	_tower_solids.append({"x": 10.5, "z": -12.5, "w": 1.46, "d": 4.88})
+	for sx in [-12.5, 12.5]:
+		var stand := _kilnz_instance("res://models/swap/office_coatstand.glb", self, Vector3(sx, 0, -6.0))
+		if stand != null:
+			stand.name = "BoardCoatStand"
+		_tower_solids.append({"x": sx, "z": -6.0, "w": 0.44, "d": 0.44})
+
+	# --- Side credenzas (desks) and aide stations. ---
+	for dx in [-9.0, 9.0]:
+		for dz in [6.0, 10.0]:
+			var side_desk := _kilnz_instance("res://models/swap/office_desk.glb", self, Vector3(dx, 0, dz))
+			if side_desk != null:
+				side_desk.name = "BoardSideDesk"
+			_tower_solids.append({"x": dx, "z": dz, "w": 1.31, "d": 1.31})
+			var side_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(dx + (1.6 if dx < 0 else -1.6), 0, dz))
+			if side_chair != null:
+				side_chair.rotation.y = PI / 2.0 if dx < 0 else -PI / 2.0
+				side_chair.name = "BoardSideChair"
+			_tower_solids.append({"x": dx + (1.6 if dx < 0 else -1.6), "z": dz, "w": 0.9, "d": 0.9})
+
+	# --- Framed wall panels (architectural, no portrait model exists). ---
+	var frame_p := _mat(Color(0.28, 0.20, 0.12))
+	var panel_p := _mat(Color(0.20, 0.18, 0.16))
+	for pz in [-8.0, 0.0, 8.0]:
+		_box(self, Vector3(0.08, 1.6, 1.1), Vector3(h - 0.22, 2.2, pz), frame_p, false)
+		_box(self, Vector3(0.05, 1.3, 0.8), Vector3(h - 0.18, 2.2, pz), panel_p, false)
+
+	# --- Pillars / warm lights. ---
+	var pillar_mat := _mat(Color(0.22, 0.18, 0.14))
+	for px in [-12.0, 12.0]:
+		for pz in [-12.0, 12.0]:
+			_box(self, Vector3(0.6, 4.0, 0.6), Vector3(px, 2.0, pz), pillar_mat, true)
+			_tower_solids.append({"x": px, "z": pz, "w": 0.6, "d": 0.6})
+	_box(self, Vector3(3.0, 1.0, 0.8), Vector3(0, 0.5, 12.0), _mat(Color(0.25, 0.20, 0.16)), true)
+	_tower_solids.append({"x": 0.0, "z": 12.0, "w": 3.0, "d": 0.8})
+	for lp in [Vector3(-6, 3.2, -6), Vector3(6, 3.2, -6), Vector3(-6, 3.2, 6), Vector3(6, 3.2, 6), Vector3(0, 3.2, 0)]:
+		_porch_lights.append(_light(self, lp, Color(1.0, 0.90, 0.72), 1.7, 15.0))
 
 
 # Tower floor 3 (v1.14.0): a 30x30 m security floor. CCTV monitor wall,
@@ -930,7 +1069,7 @@ func _spawn_tower_floor() -> void:
 	var placed: Array = []
 	for i in range(count):
 		var pos: Vector3
-		if i < hiders and _tower_floor == 2:
+		if i < hiders and (_tower_floor == 2 or _tower_floor == 4):
 			pos = _tower_hider_point(placed)
 		elif i < hiders and _tower_floor == 3:
 			pos = _tower_hider_anchor_point(placed)
@@ -955,6 +1094,15 @@ func _spawn_tower_floor() -> void:
 			z.token_min = 2
 			z.token_max = 3
 			z.make_security(false)
+		elif kind == "board":
+			z.max_hp = z.hp * TowerData.BOARD_HP_MUL
+			z.hp = z.max_hp
+			z.speed *= TowerData.BOARD_SPEED_MUL
+			z.damage *= TowerData.BOARD_DMG_MUL
+			z.score_value = TowerData.BOARD_SCORE
+			z.token_min = 3
+			z.token_max = 4
+			z.make_board()
 		if i < hiders:
 			z.dormant = true
 			z.dormant_range = TowerData.HIDER_RANGE
@@ -2065,8 +2213,8 @@ func _tower_tick(delta: float) -> void:
 	if not _tower_cleared and zombies.is_empty():
 		_tower_floor_cleared()
 	# Next-floor stairwell (east wall): locked until that floor ships.
-	# Floor 2 -> Floor 3 locked; Floor 3 -> Floor 4 locked.
-	if player != null and (_tower_floor == 2 or _tower_floor == 3):
+	# Floor 2 -> Floor 3 locked; Floor 3 -> Floor 4 locked; Floor 4 -> Floor 5 locked.
+	if player != null and (_tower_floor == 2 or _tower_floor == 3 or _tower_floor == 4):
 		var next_door := Vector3(arena_half - 1.5, 0, 0)
 		if player.global_position.distance_to(next_door) < TowerData.DOOR_RANGE:
 			var next_floor := _tower_floor + 1
@@ -2107,6 +2255,8 @@ func _enter_tower() -> void:
 		return
 	var floor := TowerData.next_enterable_floor(int(save_data.get("tower_floor", 0)))
 	match floor:
+		4:
+			GameSave.launch_level = Levels.TOWER_F4_INDEX
 		3:
 			GameSave.launch_level = Levels.TOWER_F3_INDEX
 		2:
