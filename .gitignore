@@ -42,6 +42,13 @@
 # points at them; a fresh clone needs them to rebuild the real Floor 4
 # board chairs and wall paintings instead of the plain office chairs
 # and code-built panels.
+# EXCEPTION 6 (Dec 10, 2026): models/swap_src/.godotignore IS committed
+# (force-added) — it keeps the editor from scanning the sources-only dir.
+# The 10 original KHR_mesh_quantization GLBs (Floor 3 security 56-59,
+# track 90-95) were REMOVED in the v1.19.0 commit: they can never import
+# in Godot 4.7.2, sat at valid=false, and the editor retried them on
+# every start. Backups: ~/workspace/browser_downloads/quantized-orig-backup/.
+# The dequantized copies (dequant-*.glb) are the real sources now.
 /models/swap_src/
 
 # Test run logs

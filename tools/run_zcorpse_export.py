@@ -88,6 +88,29 @@ env["_JAVA_OPTIONS"] = (existing_jopts + " " if existing_jopts else "") + "-Djav
 env["TMPDIR"] = TMP_APK_DIR
 
 cmd = [GODOT, "--headless", "--path", PROJECT]
+# Godot 4.7.2 writes the temp unaligned APK to the OS temp dir (/tmp) and
+# IGNORES TMPDIR for it (Dec 10, 2026: binary has no TMPDIR string; the
+# temp file is /tmp/tmpexport-unaligned.<n>.apk). /tmp on Playto's machine
+# is a 512M tmpfs and the APK is now ~500MB, so a failed export's leftover
+# temp APK poisons the next run — each failure leaves ~350MB squatting in
+# /tmp and the next export dies earlier (fseeko errors while adding files).
+# Clean stale temp APKs first, then refuse to start without ~600MB free.
+import glob as _glob
+import tempfile as _tempfile
+_tmpdir = _tempfile.gettempdir()
+for _stale in _glob.glob(os.path.join(_tmpdir, "tmpexport-*.apk")):
+    try:
+        os.remove(_stale)
+        print("Removed stale temp APK:", _stale, flush=True)
+    except OSError:
+        pass
+_free = shutil.disk_usage(_tmpdir).free
+if _free < 600 * 1024 * 1024:
+    sys.exit(
+        "Not enough free space in %s (%d MB free, need ~600MB): Godot writes "
+        "the ~500MB temp unaligned APK there and ignores TMPDIR. Free space "
+        "in %s and re-run. Export is BLOCKED — write a BLOCKED report, do "
+        "not fake an APK." % (_tmpdir, _free // (1024 * 1024), _tmpdir))
 # --install-android-build-template re-copies the template into
 # android/build/ on every run; the editor's file watcher sees those writes
 # mid-export and aborts it (_fs_changed), and the file-adder can trip over

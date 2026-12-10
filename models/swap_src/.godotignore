@@ -1,0 +1,4 @@
+# Sources only — the game loads models/swap/*.glb (normalized outputs).
+# The 10 original KHR_mesh_quantization GLBs here can never import in
+# Godot 4.7.2, so the editor retried them on every start and the export
+# tripped over the concurrent re-import (fseeko). Skip this dir.
