@@ -979,21 +979,21 @@ func _build_tower_floor4() -> void:
 			if desk != null:
 				desk.name = "BoardTableDesk"
 			_tower_solids.append({"x": tx, "z": tz, "w": 1.31, "d": 1.31})
-	# Chairs around the long table.
+	# Chairs around the long table — real leather executive chairs (Renend).
 	for cz in table_zs:
-		var left_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(-2.8, 0, cz))
+		var left_chair := _kilnz_instance("res://models/swap/floor4_leather_chair.glb", self, Vector3(-2.8, 0, cz))
 		if left_chair != null:
 			left_chair.rotation.y = PI / 2.0
 			left_chair.name = "BoardChair"
 		_tower_solids.append({"x": -2.8, "z": cz, "w": 0.9, "d": 0.9})
-		var right_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(2.8, 0, cz))
+		var right_chair := _kilnz_instance("res://models/swap/floor4_leather_chair.glb", self, Vector3(2.8, 0, cz))
 		if right_chair != null:
 			right_chair.rotation.y = -PI / 2.0
 			right_chair.name = "BoardChair"
 		_tower_solids.append({"x": 2.8, "z": cz, "w": 0.9, "d": 0.9})
-	# Head/foot chairs.
+	# Head/foot chairs — leather as well.
 	for ez in [-6.2, 4.8]:
-		var end_chair := _kilnz_instance("res://models/swap/office_chair.glb", self, Vector3(0, 0, ez))
+		var end_chair := _kilnz_instance("res://models/swap/floor4_leather_chair.glb", self, Vector3(0, 0, ez))
 		if end_chair != null:
 			end_chair.rotation.y = 0.0 if ez > 0 else PI
 			end_chair.name = "BoardChair"
@@ -1027,12 +1027,14 @@ func _build_tower_floor4() -> void:
 				side_chair.name = "BoardSideChair"
 			_tower_solids.append({"x": dx + (1.6 if dx < 0 else -1.6), "z": dz, "w": 0.9, "d": 0.9})
 
-	# --- Framed wall panels (architectural, no portrait model exists). ---
-	var frame_p := _mat(Color(0.28, 0.20, 0.12))
-	var panel_p := _mat(Color(0.20, 0.18, 0.16))
+	# --- Victorian framed paintings (Collings) on the east wall. ---
+	# Replaces the old code-built panels — the portrait model exists now.
+	# Painting front faces +Z; rotate -90 deg so it faces into the room (-X).
 	for pz in [-8.0, 0.0, 8.0]:
-		_box(self, Vector3(0.08, 1.6, 1.1), Vector3(h - 0.22, 2.2, pz), frame_p, false)
-		_box(self, Vector3(0.05, 1.3, 0.8), Vector3(h - 0.18, 2.2, pz), panel_p, false)
+		var painting := _kilnz_instance("res://models/swap/floor4_victorian_painting.glb", self, Vector3(h - 0.28, 2.2, pz))
+		if painting != null:
+			painting.rotation.y = -PI / 2.0
+			painting.name = "BoardPainting"
 
 	# --- Pillars / warm lights. ---
 	var pillar_mat := _mat(Color(0.22, 0.18, 0.14))

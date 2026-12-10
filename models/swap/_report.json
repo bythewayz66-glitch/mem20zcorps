@@ -4618,5 +4618,71 @@
   "problems": [],
   "src": "models/swap_src/browser-download-20261208T192057.875300835Z-53-low_poly_robot_-_rigged__animated_free.glb",
   "bytes": 381780
+ },
+ "floor4_leather_chair": {
+  "tris": 12660,
+  "src_size": [
+   2.01,
+   1.32,
+   0.78
+  ],
+  "src_min": [
+   -1.03,
+   -0.5,
+   -0.34
+  ],
+  "meshes": 1,
+  "nodes": 3,
+  "size": [
+   0.74,
+   1.13,
+   0.66
+  ],
+  "min": [
+   -0.37,
+   0.0,
+   -0.33
+  ],
+  "max": [
+   0.37,
+   1.13,
+   0.33
+  ],
+  "problems": [],
+  "src": "models/swap_src/floor4-decor/renend-leather-office-chair.glb",
+  "bytes": 2045724
+ },
+ "floor4_victorian_painting": {
+  "tris": 252,
+  "src_size": [
+   1.14,
+   0.84,
+   0.05
+  ],
+  "src_min": [
+   -2.29,
+   -1.29,
+   -0.03
+  ],
+  "meshes": 2,
+  "nodes": 8,
+  "size": [
+   1.14,
+   0.84,
+   0.05
+  ],
+  "min": [
+   -0.57,
+   -0.0,
+   -0.02
+  ],
+  "max": [
+   0.57,
+   0.84,
+   0.02
+  ],
+  "problems": [],
+  "src": "models/swap_src/floor4-decor/collings-victorian-framed-painting.glb",
+  "bytes": 2724368
  }
 }

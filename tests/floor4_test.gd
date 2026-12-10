@@ -132,6 +132,8 @@ func _init() -> void:
 	var has_board_chair := false
 	var has_bookshelf := false
 	var has_coatstand := false
+	var leather_chairs := 0
+	var has_painting := false
 	for c in game.get_children():
 		var nm := String(c.name)
 		if nm == "BoardroomTable":
@@ -140,6 +142,10 @@ func _init() -> void:
 			has_board_desk = true
 		if nm == "BoardChair" or nm == "BoardSideChair":
 			has_board_chair = true
+		if nm.begins_with("BoardChair"):
+			leather_chairs += 1
+		if nm == "BoardPainting":
+			has_painting = true
 		if nm == "BoardBookshelf":
 			has_bookshelf = true
 		if nm == "BoardCoatStand":
@@ -147,10 +153,14 @@ func _init() -> void:
 	_check("does NOT reuse boardroom_table.glb centerpiece", not has_boardroom_table)
 	_check("boardroom desks placed (from office_desk.glb)", has_board_desk)
 	_check("boardroom chairs placed", has_board_chair)
+	_check("14 leather board chairs (12 sides + head/foot)", leather_chairs == 14)
+	_check("Victorian paintings hung on east wall", has_painting)
 	_check("bookshelf placed", has_bookshelf)
 	_check("coatstand placed", has_coatstand)
 	_check("office_desk.glb exists", FileAccess.file_exists("res://models/swap/office_desk.glb"))
 	_check("office_chair.glb exists", FileAccess.file_exists("res://models/swap/office_chair.glb"))
+	_check("floor4_leather_chair.glb exists", FileAccess.file_exists("res://models/swap/floor4_leather_chair.glb"))
+	_check("floor4_victorian_painting.glb exists", FileAccess.file_exists("res://models/swap/floor4_victorian_painting.glb"))
 	_check("office_bookshelf.glb exists", FileAccess.file_exists("res://models/swap/office_bookshelf.glb"))
 	_check("office_coatstand.glb exists", FileAccess.file_exists("res://models/swap/office_coatstand.glb"))
 

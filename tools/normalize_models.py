@@ -836,6 +836,12 @@ MANIFEST = [
     {"out": "office_desk", "src": "*office-furniture-set*/*.glb", "keep": ["Mesa"], "scale": 1.0},
     {"out": "office_coatstand", "src": "*office-furniture-set*/*.glb", "keep": ["Perchero"], "scale": 1.0},
     {"out": "office_chair", "src": "*office-furniture-set*/*.glb", "keep": ["Silla"], "scale": 1.0},
+    # --- Floor 4 decor (Dec 10, 2026): Renend leather chair + Collings painting.
+    # Chair source holds TWO chairs side by side; keep one subtree only.
+    # Single chair raw 0.87 x 1.32 x 0.78 -> scale 0.85 gives ~0.74 x 1.12 x 0.66 m.
+    {"out": "floor4_leather_chair", "src": "floor4-decor/renend-leather-office-chair.glb", "keep": ["SM_Sandalye_2_0"], "scale": 0.85},
+    # Painting raw 1.14 x 0.84 x 0.05 m — already real-world size.
+    {"out": "floor4_victorian_painting", "src": "floor4-decor/collings-victorian-framed-painting.glb", "scale": 1.0},
     # --- dachshunds ------------------------------------------------------------------
     {"out": "dog_tente007", "src": "*-28-dachshund/scene.gltf", "scale": 6.0},
     {"out": "dog_rajasree", "src": "*-29-low_poly_dachshund/scene.gltf", "scale": 0.25, "rot": [0, -90, 0]},

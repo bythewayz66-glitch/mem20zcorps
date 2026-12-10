@@ -36,6 +36,12 @@
 # Sanremo '70 detailed rally car (Jesse's pick for the drivable car
 # build, after Floor 5 + roof). The brief points at these; a fresh clone
 # needs them.
+# EXCEPTION 5 (Dec 10, 2026): the Floor 4 decor sources ARE committed
+# too — the Renend leather office chair and the Collings Victorian
+# framed painting (models/swap_src/floor4-decor/, 4.7MB). The manifest
+# points at them; a fresh clone needs them to rebuild the real Floor 4
+# board chairs and wall paintings instead of the plain office chairs
+# and code-built panels.
 /models/swap_src/
 
 # Test run logs
