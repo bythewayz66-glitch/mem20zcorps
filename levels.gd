@@ -24,7 +24,7 @@ const LEVELS: Array = [
 	{
 		"name": "The WaterShack Yard", "short": "WaterShack Yard",
 		"desc": "Night one at Gabe's. Hold the yard, keep the shack standing.",
-		"layout": "yard", "target_waves": 5,
+		"layout": "yard", "target_waves": 1,
 		"count_mul": 1.0, "hp_mul": 1.0, "speed_mul": 1.0,
 		"half": 20.0, "fence": true,
 		"fog": Color(0.05, 0.09, 0.05), "fog_density": 0.016,
@@ -34,7 +34,7 @@ const LEVELS: Array = [
 	{
 		"name": "The Front Yard & The Fence", "short": "Front Yard",
 		"desc": "They're coming over the fence. The gate won't hold forever.",
-		"layout": "front", "target_waves": 6,
+		"layout": "front", "target_waves": 1,
 		"count_mul": 1.15, "hp_mul": 1.1, "speed_mul": 1.05,
 		"half": 22.0, "fence": true,
 		"fog": Color(0.07, 0.08, 0.06), "fog_density": 0.018,
@@ -44,7 +44,7 @@ const LEVELS: Array = [
 	{
 		"name": "The Shack Interior", "short": "Shack Interior",
 		"desc": "Inside now. Tight corners, warm lamplight, nowhere to run.",
-		"layout": "interior", "target_waves": 6,
+		"layout": "interior", "target_waves": 1,
 		"count_mul": 1.0, "hp_mul": 1.15, "speed_mul": 1.1,
 		"half": 12.0, "fence": false,
 		"fog": Color(0.08, 0.06, 0.03), "fog_density": 0.010,
@@ -54,7 +54,7 @@ const LEVELS: Array = [
 	{
 		"name": "Main Street, La Jara", "short": "Main Street",
 		"desc": "The whole town's gone quiet. Hold the street till dawn.",
-		"layout": "street", "target_waves": 8,
+		"layout": "street", "target_waves": 1,
 		"count_mul": 1.35, "hp_mul": 1.25, "speed_mul": 1.1,
 		"half": 26.0, "fence": true,
 		"fog": Color(0.05, 0.06, 0.09), "fog_density": 0.02,
@@ -64,7 +64,7 @@ const LEVELS: Array = [
 	{
 		"name": "The Road", "short": "The Road",
 		"desc": "Derby wreck, open ground, red moon. The last stand.",
-		"layout": "road", "target_waves": 10,
+		"layout": "road", "target_waves": 1,
 		"count_mul": 1.5, "hp_mul": 1.4, "speed_mul": 1.2,
 		"half": 28.0, "fence": false,
 		"fog": Color(0.10, 0.04, 0.03), "fog_density": 0.02,

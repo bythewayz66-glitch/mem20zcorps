@@ -275,3 +275,14 @@ that the five pre-roam stages each have exactly 1 wave.
 ### P2. Heal rate is perfect — do not retune
 Jesse on 1.26.0: "Heal rate is perfect." `HEAL_HP_PER_SEC = 8.0`
 stays exactly as shipped. No tuning pass on heal in this build.
+
+### Amendment complete — builder cleared to start (Dec 11, 2026)
+Jesse: he can't test the rest until the wave fix goes through — free
+roam takes too long to reach. So P1 shipped immediately as **v1.26.1**
+(Playto's patch: five stages at 1 wave each, versionCode 31) and
+Jesse tests everything else in 1.27. Consequences for this brief:
+- P1 is DONE. Do not redo it; verify the five stages still read
+  `target_waves: 1` and add the regression check from P1.
+- **1.27.0 is versionCode 32** (31 went to the 1.26.1 patch).
+- The A/B core update pack now takes **1.26.1 → 1.27.0**.
+- Heal rate stays 8.0 (P2). Everything else in this brief stands.
