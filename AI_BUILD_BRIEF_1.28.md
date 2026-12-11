@@ -306,3 +306,30 @@ Alongside the 1.28.0 APK, produce a **core update pack** taking a
 - When done, tell Jesse only: "Build pushed — tell Playto to
   verify." If blocked: "Build blocked — the report is in the
   repo, tell Playto to look."
+
+---
+
+## Playtest amendment (Jesse on v1.27.x, Dec 11, 2026)
+
+Findings land here as Jesse plays. The build starts when Jesse
+says go.
+
+### P1. Railroad tracks scattered across Main Street
+Jesse's screenshot (free roam, Main Street): rail segments lie
+broken across the road at inconsistent angles, overlapping the
+street and sidewalks, some appearing to float — not a continuous
+rail line. The `rail` placements in `town_swap.gd` (rail_pbr_straight
+segments) need rework: continuous line along the real rail
+alignment, correct rotation/scale/grounding per segment, no
+segments strewn across drivable streets except at a proper grade
+crossing. Regression check: rail segments form a continuous,
+grounded line (position/rotation continuity like the C1 track
+check).
+
+### P2. Options panel layout broken
+Jesse's screenshot: the options panel covers most of the screen,
+"OPTIONS" renders as vertical letters down the left edge, the
+BACK button is enormous, sliders are misaligned. Rebuild
+`options_panel.gd` layout for phone landscape: centered panel,
+title horizontal, sane button sizes, aligned label+slider rows,
+scrollable if needed. Verify at phone aspect, not just desktop.
