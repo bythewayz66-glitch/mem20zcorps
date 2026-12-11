@@ -433,6 +433,42 @@ def main():
             "variant": variant,
         })
 
+    # --- visual sidewalk segments (v1.26.0 A1) ----------------------------
+    # The original 4 NPC_ROUTES were long straight strips fit to a whole
+    # street; that left sidewalks visually scattered/misaligned where the
+    # real OSM road polyline bends. Generate sidewalk strips per road
+    # segment, offset to both sides of each named street, so every sidewalk
+    # lines up with the road it belongs to. NPC_ROUTES remain the walking
+    # routes (clipped to clear stretches) and are not hand-edited.
+    sidewalk_segs = []
+    for st in streets:
+        pts = st["points"]
+        half_w = float(st["width"]) / 2.0 + 1.1
+        for i in range(len(pts) - 1):
+            a = pts[i]
+            b = pts[i + 1]
+            dx = b[0] - a[0]
+            dz = b[1] - a[1]
+            seg_len = math.hypot(dx, dz)
+            if seg_len < 2.0:
+                continue
+            nx = -dz / seg_len
+            nz = dx / seg_len
+            # shorten slightly to reduce corner overlap clutter
+            trim = min(0.8, seg_len * 0.1)
+            ax = a[0] + dx / seg_len * trim
+            az = a[1] + dz / seg_len * trim
+            bx = b[0] - dx / seg_len * trim
+            bz = b[1] - dz / seg_len * trim
+            for side in (-1.0, 1.0):
+                sa = (ax + nx * half_w * side, az + nz * half_w * side)
+                sb = (bx + nx * half_w * side, bz + nz * half_w * side)
+                # keep inside arena
+                if max(abs(sa[0]), abs(sa[1]), abs(sb[0]), abs(sb[1])) > HALF - 1.0:
+                    continue
+                sidewalk_segs.append([sa, sb])
+    print(f"sidewalk segs: {len(sidewalk_segs)}")
+
     # --- emit town_real.gd ------------------------------------------------
     def v3(p):
         return "Vector3(%.1f, 0, %.1f)" % (p[0], p[1])
@@ -487,6 +523,12 @@ def main():
     lines.append("## NPC sidewalk routes: [from, to] ping-pong segments.")
     lines.append("const NPC_ROUTES := [")
     for r in npc_routes:
+        lines.append("\t[%s, %s]," % (v3(r[0]), v3(r[1])))
+    lines.append("]")
+    lines.append("")
+    lines.append("## Visual sidewalk strips aligned to road segments (v1.26.0 A1).")
+    lines.append("const SIDEWALK_SEGS := [")
+    for r in sidewalk_segs:
         lines.append("\t[%s, %s]," % (v3(r[0]), v3(r[1])))
     lines.append("]")
     lines.append("")

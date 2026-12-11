@@ -63,6 +63,9 @@ var _ambient_energy := 1.0
 var _asphalt_tex: Texture2D = null
 var _concrete_tex: Texture2D = null
 var _power_cds := {}
+# A17 heal skill: hold to slowly heal. 8 HP/sec (documented in v126 report).
+const HEAL_HP_PER_SEC := 8.0
+var _heal_hold := false
 var _cutscene_t := 0.0
 
 # Tower side quest state (v1.11.0): Opencode Inc, entered from the town
@@ -139,8 +142,10 @@ var _reload_btn: Button
 var _jump_btn: Button
 var _weapon_btn: Button
 var _interact_btn: Button
-var _fireball_btn: Button
+var _fireball_btn: Button # legacy name; now dynamic active-skill button (A16)
 var _glide_btn: Button
+var _skill_btn_down := false
+var _skill_set_btn: Button = null
 var _prompt_label: Label
 var _fade_rect: ColorRect
 var _joy_base: Panel
@@ -176,6 +181,7 @@ func _ready() -> void:
 	GameOptions.apply()
 	touch_mode = DisplayServer.is_touchscreen_available()
 	save_data = GameSave.load_save()
+	_normalize_save()
 	level_index = clampi(GameSave.launch_level, 0, Levels.count() - 1)
 	level = Levels.get_level(level_index)
 	arena_half = float(level["half"])
@@ -274,7 +280,11 @@ func player_alive() -> bool:
 # ---------------------------------------------------------------- environment
 
 func _fog_density() -> float:
-	return float(level["fog_density"]) * 0.6 * pow(0.75, upgrade_level("porch"))
+	var base := float(level.get("fog_density", 0.01)) * 0.6 * pow(0.75, upgrade_level("porch"))
+	# A3: town/free-roam needs visible sky and sun; keep fog light.
+	if String(level.get("layout", "")) == "town":
+		return minf(base, 0.002)
+	return base
 
 
 ## Applies the brightness slider (and the brighter 1.2.0 defaults) to every
@@ -304,6 +314,9 @@ func _apply_brightness() -> void:
 	_env.ambient_light_energy = _ambient_energy * b
 	_env.tonemap_exposure = 0.85 + 0.3 * b
 	_env.fog_density = _fog_density()
+	if String(level.get("layout", "")) == "town":
+		_env.fog_aerial_perspective = 0.15
+		_env.fog_sky_affect = 0.2
 	if _moon != null:
 		_moon.light_energy = _sun_energy * b
 	_apply_porch()
@@ -322,39 +335,58 @@ func _build_environment() -> void:
 	var fog_col: Color = level["fog"]
 	_sun_energy = 1.2
 	_ambient_energy = 1.0
-	if String(level["layout"]) == "town":
+	var is_town := String(level["layout"]) == "town"
+	if is_town:
 		var mode := daylight(mst_hour(int(Time.get_unix_time_from_system())))
 		if mode == "day":
-			sky_top = Color(0.35, 0.55, 0.85)
-			sky_horizon = Color(0.75, 0.85, 0.95)
-			moon_col = Color(1.0, 0.9, 0.75)
-			fog_col = Color(0.55, 0.60, 0.65)
-			_sun_energy = 2.0
-			_ambient_energy = 1.6
+			sky_top = Color(0.24, 0.52, 0.92)
+			sky_horizon = Color(0.72, 0.86, 0.98)
+			moon_col = Color(1.0, 0.96, 0.86)
+			fog_col = Color(0.70, 0.80, 0.92)
+			_sun_energy = 2.4
+			_ambient_energy = 1.8
 		elif mode == "dusk":
-			sky_top = Color(0.15, 0.12, 0.25)
-			sky_horizon = Color(0.90, 0.45, 0.20)
-			moon_col = Color(0.90, 0.60, 0.40)
-			fog_col = Color(0.25, 0.18, 0.15)
-			_sun_energy = 1.5
-			_ambient_energy = 1.2
+			sky_top = Color(0.20, 0.18, 0.35)
+			sky_horizon = Color(0.98, 0.55, 0.25)
+			moon_col = Color(1.0, 0.72, 0.45)
+			fog_col = Color(0.45, 0.32, 0.28)
+			_sun_energy = 1.8
+			_ambient_energy = 1.3
+		else:
+			# Night but keep sky readable (A3): visible moonlit sky, not pitch black.
+			sky_top = Color(0.04, 0.08, 0.18)
+			sky_horizon = Color(0.18, 0.22, 0.35)
+			moon_col = Color(0.75, 0.82, 1.0)
+			fog_col = Color(0.10, 0.12, 0.18)
+			_sun_energy = 1.2
+			_ambient_energy = 0.9
+	# A3 (v1.26.0): make sky/sun plainly visible. ProceduralSkyMaterial sun disc
+	# settings + lower fog density in town were the main visibility issue.
 	sm.sky_top_color = sky_top
 	sm.sky_horizon_color = sky_horizon
-	sm.ground_bottom_color = Color(0.02, 0.02, 0.02)
-	sm.ground_horizon_color = sky_horizon
+	sm.ground_bottom_color = Color(0.10, 0.12, 0.08)
+	sm.ground_horizon_color = sky_horizon.lerp(Color(0.35, 0.45, 0.30), 0.35)
+	sm.sun_angle_max = 1.5
+	sm.sun_curve = 0.15
 	sky.sky_material = sm
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_env.fog_enabled = true
 	_env.fog_light_color = fog_col
+	# Town fog was too dense to see sky/sun; keep it light.
+	if is_town:
+		_env.fog_density = 0.0015
+		_env.fog_aerial_perspective = 0.15
+		_env.fog_sky_affect = 0.2
 	_env.glow_enabled = GameOptions.glow_on()
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
 	_moon = DirectionalLight3D.new()
-	_moon.rotation_degrees = Vector3(-52, 35, 0)
+	_moon.rotation_degrees = Vector3(-45, 35, 0)
 	_moon.light_color = moon_col
 	_moon.shadow_enabled = GameOptions.shadows_on()
+	_moon.light_energy = _sun_energy
 	add_child(_moon)
 	_apply_brightness()
 
@@ -456,9 +488,26 @@ func _light(parent: Node, pos: Vector3, color: Color, energy: float, range_m: fl
 
 # ---------------------------------------------------------------- arena
 
+func _ground_mat_for_level() -> Material:
+	# A2 (v1.26.0): grass in free roam. Reuse existing small grass texture.
+	if String(level.get("layout", "")) == "town":
+		var tex_path := "res://models/swap/track_straight_grass.jpg"
+		if ResourceLoader.exists(tex_path):
+			var tex := load(tex_path) as Texture2D
+			if tex != null:
+				var m := StandardMaterial3D.new()
+				m.albedo_texture = tex
+				m.uv1_scale = Vector3(18.0, 18.0, 1.0)
+				m.uv1_triplanar = false
+				m.roughness = 1.0
+				m.albedo_color = Color(0.85, 0.95, 0.80)
+				return m
+	return _mat(level["ground"])
+
+
 func _build_arena() -> void:
 	var layout: String = level["layout"]
-	var ground_mat := _mat(level["ground"])
+	var ground_mat := _ground_mat_for_level()
 	var ground := _box(self, Vector3(arena_half * 2 + 30, 1, arena_half * 2 + 30), Vector3(0, -0.5, 0), ground_mat, true)
 	ground.name = "Ground"
 	if bool(level["fence"]):
@@ -1591,7 +1640,9 @@ func _build_real_building(b: Dictionary, win_mat: Material, idx: int) -> void:
 # ARE the sidewalk centrelines (generator offsets them ±6.5 m from the
 # street centrelines), so the strip follows the real sidewalks.
 func _build_sidewalks() -> void:
-	for r in TownReal.NPC_ROUTES:
+	# A1 (v1.26.0): render sidewalks aligned to real road segments.
+	# Generator emits SIDEWALK_SEGS; NPC_ROUTES remain the walking routes.
+	for r in TownReal.SIDEWALK_SEGS:
 		var route: Array = r
 		var a: Vector3 = route[0]
 		var b: Vector3 = route[1]
@@ -2488,6 +2539,7 @@ func _tower_floor_cleared() -> void:
 		GameSave.write_save(save_data)
 		if unlocked_fireball:
 			_show_banner("FLOOR 5 CLEAR!  +%d TOKENS  FIREBALL UNLOCKED!" % TowerData.CLEAR_BONUS)
+			_maybe_show_power_tutorial("fireball") # B2: fires once on first unlock
 		else:
 			_show_banner("FLOOR %d CLEAR!  +%d TOKENS" % [_tower_floor, TowerData.CLEAR_BONUS])
 	else:
@@ -2998,7 +3050,34 @@ func _do_prompt_action() -> void:
 			_roof_jump_off()
 
 
+func _normalize_save() -> void:
+	# v1.26.0: heal is built in; active skill defaults to heal.
+	var powers := save_data.get("powers", []) as Array
+	if not ("heal" in powers):
+		powers.append("heal")
+		save_data["powers"] = powers
+	if not save_data.has("active_skill"):
+		save_data["active_skill"] = "heal"
+	if str(save_data.get("active_skill", "")) == "glide":
+		save_data["active_skill"] = "heal"
+	if not save_data.has("special_currency"):
+		save_data["special_currency"] = 0
+	if not save_data.has("special_currency_collected"):
+		save_data["special_currency_collected"] = []
+	if not save_data.has("tutorials_seen"):
+		save_data["tutorials_seen"] = []
+	if not save_data.has("car_skill"):
+		save_data["car_skill"] = false
+	# Ensure active skill is valid/unlocked.
+	var active := str(save_data.get("active_skill", "heal"))
+	if active != "heal" and not has_power(active):
+		save_data["active_skill"] = "heal"
+
+
 func has_power(id: String) -> bool:
+	# Heal is built in from the start for all saves (v1.26.0 A17).
+	if id == "heal":
+		return true
 	return id in (save_data.get("powers", []) as Array)
 
 
@@ -3012,7 +3091,66 @@ func unlock_power(id: String) -> void:
 	if id == "glide" and player != null:
 		player.glide_unlocked = true
 	_show_banner("POWER UNLOCKED: " + id.to_upper())
+	# A14/B2: first-unlock tutorial trigger (once).
+	_maybe_show_power_tutorial(id)
 	_update_hud_all()
+
+
+func active_skill_id() -> String:
+	var id := str(save_data.get("active_skill", "heal"))
+	if id == "glide":
+		id = "heal" # glide is separate, never the dynamic slot
+	if not has_power(id):
+		id = "heal"
+	return id
+
+
+func set_active_skill(id: String) -> void:
+	if id == "glide":
+		return
+	if not has_power(id):
+		_show_banner(String((Powers.DEFS.get(id, {}) as Dictionary).get("name", id)).to_upper() + " LOCKED")
+		return
+	save_data["active_skill"] = id
+	GameSave.write_save(save_data)
+	_update_skill_ui()
+
+
+func _available_active_skills() -> Array:
+	# Dynamic slot skills (glide excluded; it has its own button).
+	var out: Array = []
+	for id in ["heal", "fireball"]:
+		if has_power(id):
+			out.append(id)
+	return out
+
+
+func _cycle_active_skill() -> void:
+	var skills := _available_active_skills()
+	if skills.is_empty():
+		return
+	var cur := active_skill_id()
+	var idx := skills.find(cur)
+	var next_idx := (idx + 1) % skills.size()
+	set_active_skill(str(skills[next_idx]))
+
+
+func _maybe_show_power_tutorial(id: String) -> void:
+	# B2/A14: fire once on first unlock.
+	var seen := save_data.get("tutorials_seen", []) as Array
+	var key := "power_%s" % id
+	if key in seen:
+		return
+	seen.append(key)
+	save_data["tutorials_seen"] = seen
+	GameSave.write_save(save_data)
+	match id:
+		"fireball":
+			_show_banner("FIREBALL UNLOCKED! Set it as active skill, then tap/hold SKILL (F).")
+		"glide":
+			_show_banner("GLIDE UNLOCKED! Hold GLIDE (G / button) while falling.")
+		"heal":
+			_show_banner("HEAL READY. Hold SKILL (H) to slowly heal.")
 
 
 # The superpowers system (v1.7.0): one entry point for every power.
@@ -3020,6 +3158,10 @@ func unlock_power(id: String) -> void:
 # and off cooldown. Each power id is also its input action name.
 func _use_power(id: String) -> void:
 	if state != "wave" and state != "roam" and state != "tower" and state != "roof":
+		return
+	if id == "heal":
+		# Heal is a hold skill; handled by _tick_heal/_heal_hold.
+		_heal_hold = true
 		return
 	if float(_power_cds.get(id, 0.0)) > 0.0:
 		return
@@ -3031,8 +3173,39 @@ func _use_power(id: String) -> void:
 	match id:
 		"fireball":
 			_throw_fireball()
+		"heal":
+			_heal_hold = true
 		_:
 			push_warning("No effect for power: " + id)
+
+
+func _on_skill_button_down() -> void:
+	_skill_btn_down = true
+	if active_skill_id() == "heal":
+		_heal_hold = true
+
+
+func _on_skill_button_up() -> void:
+	_skill_btn_down = false
+	if active_skill_id() == "heal":
+		_heal_hold = false
+
+
+func _on_skill_button_pressed() -> void:
+	# Press fires non-hold skills (fireball). Heal is handled by hold.
+	var id := active_skill_id()
+	if id == "heal":
+		return
+	_use_power(id)
+
+
+func _update_skill_ui() -> void:
+	var id := active_skill_id()
+	var nm := String((Powers.DEFS.get(id, {}) as Dictionary).get("name", id)).to_upper()
+	if _fireball_btn != null:
+		_fireball_btn.text = "SKILL: %s" % nm
+	if _skill_set_btn != null:
+		_skill_set_btn.text = "SET SKILL"
 
 
 func _throw_fireball() -> void:
@@ -3619,15 +3792,24 @@ func _build_hud() -> void:
 	_interact_btn.pressed.connect(func() -> void: _interact_pressed = true)
 	_interact_btn.visible = false
 	hud.add_child(_interact_btn)
-	# Power buttons (touch has no F/G keys): FIREBALL taps the power,
-	# GLIDE is held while falling. Locked powers show the locked banner.
-	_fireball_btn = _hbutton("FIREBALL", 18)
-	_fireball_btn.custom_minimum_size = Vector2(110, 56)
+	# A16/A17: one dynamic skill button for the active skill (heal/fireball/...).
+	# Only 1 skill active at a time. Glide is separate (hold) once unlocked.
+	_fireball_btn = _hbutton("SKILL: HEAL", 18)
+	_fireball_btn.custom_minimum_size = Vector2(150, 56)
 	_fireball_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_fireball_btn.position = Vector2(-400, -330)
-	_fireball_btn.pressed.connect(func() -> void: _use_power("fireball"))
+	_fireball_btn.position = Vector2(-440, -330)
+	_fireball_btn.button_down.connect(_on_skill_button_down)
+	_fireball_btn.button_up.connect(_on_skill_button_up)
+	_fireball_btn.pressed.connect(_on_skill_button_pressed)
 	_fireball_btn.visible = touch_mode
 	hud.add_child(_fireball_btn)
+	_skill_set_btn = _hbutton("SET SKILL", 16)
+	_skill_set_btn.custom_minimum_size = Vector2(110, 44)
+	_skill_set_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_skill_set_btn.position = Vector2(-400, -270)
+	_skill_set_btn.pressed.connect(_cycle_active_skill)
+	_skill_set_btn.visible = touch_mode
+	hud.add_child(_skill_set_btn)
 	_glide_btn = _hbutton("GLIDE", 18)
 	_glide_btn.custom_minimum_size = Vector2(110, 56)
 	_glide_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -3851,6 +4033,13 @@ func _update_hud_all() -> void:
 			l.text = "%s [%s] — READY" % [nm, key] if float(_power_cds.get(id, 0.0)) <= 0.0 else "%s [%s] — ..." % [nm, key]
 		else:
 			l.text = "%s [%s] — LOCKED (%s)" % [nm, key, Powers.unlock_hint(id)]
+	_update_skill_ui()
+	if _glide_btn != null:
+		_glide_btn.visible = touch_mode and has_power("glide")
+	if _fireball_btn != null:
+		_fireball_btn.visible = touch_mode
+	if _skill_set_btn != null:
+		_skill_set_btn.visible = touch_mode
 	_on_health_changed(player.health, player.max_health)
 
 
@@ -4055,6 +4244,26 @@ func _process(delta: float) -> void:
 	# Cooldowns that tick in every live state.
 	for id in _power_cds.keys():
 		_power_cds[id] = maxf(0.0, float(_power_cds[id]) - delta)
+	# Heal is a hold skill (A17). Hold H (desktop) or the dynamic skill button
+	# when HEAL is the active skill. Heals slowly: HEAL_HP_PER_SEC.
+	_heal_hold = false
+	var can_skill := (state == "wave" or state == "roam" or state == "tower" or state == "roof")
+	if can_skill and has_power("heal"):
+		if Input.is_action_pressed("heal"):
+			_heal_hold = true
+		# Dynamic skill button hold is handled via _skill_btn_down.
+		if _skill_btn_down and active_skill_id() == "heal":
+			_heal_hold = true
+	if _heal_hold and player != null and player.health < player.max_health:
+		player.health = minf(player.max_health, player.health + HEAL_HP_PER_SEC * delta)
+		if player.has_signal("health_changed"):
+			player.emit_signal("health_changed", player.health, player.max_health)
+	# Fireball keyboard (F) triggers active/use when fireball is active or pressed.
+	if can_skill and Input.is_action_just_pressed("fireball"):
+		if has_power("fireball"):
+			_use_power("fireball")
+		else:
+			_show_banner("FIREBALL LOCKED — " + Powers.unlock_hint("fireball"))
 	if _cutscene_t > 0.0:
 		_cutscene_t -= delta
 		if _cutscene_t <= 0.0:

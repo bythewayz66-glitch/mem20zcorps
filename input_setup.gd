@@ -27,6 +27,7 @@ static func ensure_actions() -> void:
 	_add("weapon_6", [KEY_6])
 	_add("fireball", [KEY_F])
 	_add("glide", [KEY_G])
+	_add("heal", [KEY_H])
 	_add("interact", [KEY_E])
 
 

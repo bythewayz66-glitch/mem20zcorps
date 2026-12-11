@@ -86,7 +86,8 @@ func _init() -> void:
 		_check("tower has no camera/light nodes", not _has_light_or_cam(tinst))
 	# 3. Save defaults carry the new systems.
 	var d := GameSave.default_save()
-	_check("default save has powers array", d.has("powers") and (d["powers"] as Array).is_empty())
+	_check("default save has powers array", d.has("powers") and (d["powers"] as Array).has("heal"))
+	_check("default active skill is heal", String(d.get("active_skill", "")) == "heal")
 	_check("default save has districts_cleared array", d.has("districts_cleared") and (d["districts_cleared"] as Array).is_empty())
 	# 4. Customization: 6 outfits, 5 hats.
 	_check("6 outfits (Saints Purple + Sheriff added)", Player.OUTFITS.size() == 6)

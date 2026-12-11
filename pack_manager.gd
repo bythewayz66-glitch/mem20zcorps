@@ -331,3 +331,368 @@ static func pack_display_name(pack_name: String) -> String:
 	if pack_name == PACK_TRACK:
 		return "Track"
 	return pack_name
+
+
+# --- Core A/B update system (v1.26.0) ---
+# Two slots on device: user://updates/slot_a.pck and user://updates/slot_b.pck.
+# An update downloads to the inactive slot, is sha256-verified there, then the
+# active pointer flips. The old working slot is kept until the new slot boots ok.
+# If the new slot fails to load, roll back to the old slot automatically.
+
+const UPDATE_STATE_PATH := "user://updates.json"
+const UPDATES_DIR := "user://updates"
+const CORE_PACK := "core"
+const SLOT_A := "a"
+const SLOT_B := "b"
+
+static func default_update_state() -> Dictionary:
+	return {
+		"active_slot": "",
+		"last_good_slot": "",
+		"slots": {
+			"a": {"version": 0, "sha256": "", "path": UPDATES_DIR + "/slot_a.pck", "boot_ok": false},
+			"b": {"version": 0, "sha256": "", "path": UPDATES_DIR + "/slot_b.pck", "boot_ok": false},
+		},
+	}
+
+static func ensure_updates_dir() -> void:
+	var abs_dir := ProjectSettings.globalize_path(UPDATES_DIR)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+
+
+static func _ensure_updates_dir() -> void:
+	ensure_updates_dir()
+
+static func load_update_state() -> Dictionary:
+	var d := default_update_state()
+	if not FileAccess.file_exists(UPDATE_STATE_PATH):
+		return d
+	var f := FileAccess.open(UPDATE_STATE_PATH, FileAccess.READ)
+	if f == null:
+		return d
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return d
+	var pd: Dictionary = parsed
+	var active := str(pd.get("active_slot", ""))
+	if active == SLOT_A or active == SLOT_B or active == "":
+		d["active_slot"] = active
+	var last_good := str(pd.get("last_good_slot", ""))
+	if last_good == SLOT_A or last_good == SLOT_B or last_good == "":
+		d["last_good_slot"] = last_good
+	var slots_val: Variant = pd.get("slots", null)
+	if typeof(slots_val) == TYPE_DICTIONARY:
+		var slots: Dictionary = slots_val
+		for slot_name in [SLOT_A, SLOT_B]:
+			var sv: Variant = slots.get(slot_name, null)
+			if typeof(sv) != TYPE_DICTIONARY:
+				continue
+			var sd: Dictionary = sv
+			var entry: Dictionary = d["slots"][slot_name]
+			entry["version"] = int(sd.get("version", 0))
+			entry["sha256"] = str(sd.get("sha256", "")).to_lower()
+			entry["path"] = str(sd.get("path", UPDATES_DIR + "/slot_%s.pck" % slot_name))
+			entry["boot_ok"] = bool(sd.get("boot_ok", false))
+			d["slots"][slot_name] = entry
+	return d
+
+static func save_update_state(d: Dictionary) -> void:
+	_ensure_updates_dir()
+	var f := FileAccess.open(UPDATE_STATE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(d))
+
+static func slot_path(slot_name: String) -> String:
+	return UPDATES_DIR + "/slot_%s.pck" % slot_name
+
+static func inactive_slot(state: Dictionary) -> String:
+	var active := str(state.get("active_slot", ""))
+	if active == SLOT_A:
+		return SLOT_B
+	return SLOT_A
+
+static func other_slot(slot_name: String) -> String:
+	return SLOT_B if slot_name == SLOT_A else SLOT_A
+
+static func parse_core_manifest(text: String) -> Dictionary:
+	# Extends manifest parsing with optional "core" entry and "min_apk_version".
+	# Returns {"ok":bool,"error":String,"packs":Dictionary,"core":Dictionary,"min_apk_version":int}
+	var base := parse_manifest(text)
+	var out := {"ok": false, "error": "", "packs": {}, "core": {}, "min_apk_version": 0}
+	if not bool(base.get("ok", false)):
+		out["error"] = str(base.get("error", "invalid manifest"))
+		return out
+	out["packs"] = base.get("packs", {})
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		out["error"] = "manifest is not a JSON object"
+		return out
+	var root: Dictionary = parsed
+	var min_apk_val: Variant = root.get("min_apk_version", 0)
+	if typeof(min_apk_val) != TYPE_INT and typeof(min_apk_val) != TYPE_FLOAT:
+		out["error"] = "min_apk_version is invalid"
+		return out
+	var min_apk := int(min_apk_val)
+	if min_apk < 0:
+		out["error"] = "min_apk_version is invalid"
+		return out
+	out["min_apk_version"] = min_apk
+	var core_val: Variant = root.get("core", null)
+	if core_val == null:
+		out["ok"] = true
+		return out
+	if typeof(core_val) != TYPE_DICTIONARY:
+		out["error"] = "core entry is not an object"
+		return out
+	var core: Dictionary = core_val
+	for field_name in REQUIRED_FIELDS:
+		if not core.has(field_name):
+			out["error"] = "core missing field: %s" % field_name
+			return out
+	var name := str(core.get("name", ""))
+	var url := str(core.get("url", ""))
+	var sha := str(core.get("sha256", "")).to_lower()
+	if name != CORE_PACK:
+		out["error"] = "core has invalid name"
+		return out
+	if url == "" or not (url.begins_with("https://") or url.begins_with("http://") or url.begins_with("file://")):
+		out["error"] = "core has invalid url"
+		return out
+	if not is_valid_sha256(sha):
+		out["error"] = "core has invalid sha256"
+		return out
+	var ver_val: Variant = core.get("version", null)
+	if typeof(ver_val) != TYPE_INT and typeof(ver_val) != TYPE_FLOAT:
+		out["error"] = "core has invalid version"
+		return out
+	var ver := int(ver_val)
+	if ver < 1:
+		out["error"] = "core has invalid version"
+		return out
+	var bytes_val: Variant = core.get("bytes", null)
+	if typeof(bytes_val) != TYPE_INT and typeof(bytes_val) != TYPE_FLOAT:
+		out["error"] = "core has invalid bytes"
+		return out
+	var bcount := int(bytes_val)
+	if bcount < 1:
+		out["error"] = "core has invalid bytes"
+		return out
+	out["core"] = {
+		"name": name,
+		"version": ver,
+		"url": url,
+		"sha256": sha,
+		"bytes": bcount,
+	}
+	out["ok"] = true
+	return out
+
+static func core_update_available(core_entry: Dictionary, state: Dictionary) -> bool:
+	if core_entry.is_empty():
+		return false
+	var ver := int(core_entry.get("version", 0))
+	var active := str(state.get("active_slot", ""))
+	if active != SLOT_A and active != SLOT_B:
+		return ver > 0
+	var slots: Dictionary = state.get("slots", {})
+	var active_info: Dictionary = slots.get(active, {})
+	var installed_ver := int(active_info.get("version", 0))
+	var installed_sha := str(active_info.get("sha256", "")).to_lower()
+	var manifest_sha := str(core_entry.get("sha256", "")).to_lower()
+	if ver != installed_ver:
+		return ver > installed_ver
+	# same version but different hash means different build; treat as update
+	return manifest_sha != "" and manifest_sha != installed_sha
+
+static func min_apk_version_ok(min_apk_version: int, installed_apk_version: int) -> bool:
+	return int(installed_apk_version) >= int(min_apk_version)
+
+static func install_core_update_to_inactive(source_path: String, core_entry: Dictionary, state: Dictionary) -> Dictionary:
+	# Verifies sha256 of source_path, installs into inactive slot, flips pointer.
+	# Does NOT load the pack. Returns {ok,error,slot,path,rolled_back}
+	var out := {"ok": false, "error": "", "slot": "", "path": "", "rolled_back": false}
+	var expected_sha := str(core_entry.get("sha256", "")).to_lower()
+	var version := int(core_entry.get("version", 0))
+	if not verify_sha256(source_path, expected_sha):
+		out["error"] = "sha256 verification failed"
+		return out
+	_ensure_updates_dir()
+	var slot := inactive_slot(state)
+	var dest := slot_path(slot)
+	var abs_dest := ProjectSettings.globalize_path(dest)
+	var abs_tmp := abs_dest + ".tmp"
+	var in_f := FileAccess.open(source_path, FileAccess.READ)
+	if in_f == null:
+		out["error"] = "cannot read source update"
+		return out
+	var data := in_f.get_buffer(in_f.get_length())
+	in_f.close()
+	var out_f := FileAccess.open(dest + ".tmp", FileAccess.WRITE)
+	if out_f == null:
+		out["error"] = "cannot write temp update"
+		return out
+	out_f.store_buffer(data)
+	out_f.close()
+	if not verify_sha256(dest + ".tmp", expected_sha):
+		DirAccess.remove_absolute(abs_tmp)
+		out["error"] = "sha256 verification failed after copy"
+		return out
+	if FileAccess.file_exists(dest):
+		DirAccess.remove_absolute(abs_dest)
+	var err := DirAccess.rename_absolute(abs_tmp, abs_dest)
+	if err != OK:
+		out["error"] = "failed to install update: %s" % str(err)
+		return out
+	# Flip pointer to new slot; mark boot_ok false until loaded successfully.
+	var slots: Dictionary = state.get("slots", {})
+	slots[slot] = {"version": version, "sha256": expected_sha, "path": dest, "boot_ok": false}
+	state["slots"] = slots
+	# keep last_good_slot as current active (old working slot)
+	var prev_active := str(state.get("active_slot", ""))
+	if prev_active == SLOT_A or prev_active == SLOT_B:
+		state["last_good_slot"] = prev_active
+	state["active_slot"] = slot
+	save_update_state(state)
+	out["ok"] = true
+	out["slot"] = slot
+	out["path"] = dest
+	return out
+
+static func mark_slot_boot_ok(state: Dictionary, slot_name: String) -> Dictionary:
+	var slots: Dictionary = state.get("slots", {})
+	if typeof(slots.get(slot_name, null)) == TYPE_DICTIONARY:
+		var sd: Dictionary = slots[slot_name]
+		sd["boot_ok"] = true
+		slots[slot_name] = sd
+		state["slots"] = slots
+	state["last_good_slot"] = slot_name
+	state["active_slot"] = slot_name
+	save_update_state(state)
+	return state
+
+static func read_update_resource_list() -> Array:
+	# Optional file shipped inside a core update pack listing resources to
+	# reload with CACHE_MODE_IGNORE after the pack is mounted. This makes
+	# script/scene overrides take effect without an app restart (Godot 4.7.2
+	# caches scripts by path; normal load() keeps the cached version).
+	var out: Array = []
+	const MANIFEST_PATH := "res://core_update_manifest.json"
+	if not FileAccess.file_exists(MANIFEST_PATH):
+		return out
+	var f := FileAccess.open(MANIFEST_PATH, FileAccess.READ)
+	if f == null:
+		return out
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = parsed
+	var files_val: Variant = d.get("files", null)
+	if typeof(files_val) != TYPE_ARRAY:
+		return out
+	for item in (files_val as Array):
+		if typeof(item) == TYPE_STRING:
+			var p := str(item)
+			if p.begins_with("res://"):
+				out.append(p)
+	return out
+
+
+static func reload_resources_from_list(paths: Array) -> Dictionary:
+	var out := {"ok": true, "reloaded": [], "missing": []}
+	for item in paths:
+		if typeof(item) != TYPE_STRING:
+			continue
+		var p := str(item)
+		if p == "" or not p.begins_with("res://"):
+			continue
+		if not ResourceLoader.exists(p):
+			out["missing"].append(p)
+			continue
+		var r := ResourceLoader.load(p, "", ResourceLoader.CACHE_MODE_IGNORE)
+		if r == null:
+			out["missing"].append(p)
+			out["ok"] = false
+		else:
+			out["reloaded"].append(p)
+	return out
+
+
+static func load_active_core_update(state: Dictionary) -> Dictionary:
+	# Loads the active slot pack. If it fails, rolls back to last_good_slot.
+	# Returns {ok,error,slot,rolled_back,version,reloaded}
+	var out := {"ok": false, "error": "", "slot": "", "rolled_back": false, "version": 0, "reloaded": []}
+	var active := str(state.get("active_slot", ""))
+	if active != SLOT_A and active != SLOT_B:
+		out["ok"] = true
+		out["error"] = "no active update slot"
+		return out
+	var slots: Dictionary = state.get("slots", {})
+	var active_info: Dictionary = slots.get(active, {})
+	var path := str(active_info.get("path", slot_path(active)))
+	var sha := str(active_info.get("sha256", ""))
+	var version := int(active_info.get("version", 0))
+	if not FileAccess.file_exists(path):
+		return _rollback_core_update(state, "active update file missing")
+	if not verify_sha256(path, sha):
+		return _rollback_core_update(state, "active update sha256 mismatch")
+	var loaded := ProjectSettings.load_resource_pack(path, true)
+	if not loaded:
+		return _rollback_core_update(state, "active update failed to load")
+	# Reload changed resources so script/scene overrides take effect without
+	# an app restart (see Godot 4.7.2 cache probe in v126 report).
+	var reload_paths := read_update_resource_list()
+	if not reload_paths.is_empty():
+		var rr := reload_resources_from_list(reload_paths)
+		out["reloaded"] = rr.get("reloaded", [])
+	state = mark_slot_boot_ok(state, active)
+	out["ok"] = true
+	out["slot"] = active
+	out["version"] = version
+	return out
+
+static func _rollback_core_update(state: Dictionary, reason: String) -> Dictionary:
+	var out := {"ok": false, "error": reason, "slot": "", "rolled_back": false, "version": 0}
+	var last_good := str(state.get("last_good_slot", ""))
+	var active := str(state.get("active_slot", ""))
+	# mark failed active as not boot_ok
+	var slots: Dictionary = state.get("slots", {})
+	if active == SLOT_A or active == SLOT_B:
+		if typeof(slots.get(active, null)) == TYPE_DICTIONARY:
+			var sd: Dictionary = slots[active]
+			sd["boot_ok"] = false
+			slots[active] = sd
+			state["slots"] = slots
+	if last_good == SLOT_A or last_good == SLOT_B:
+		var good_info: Dictionary = slots.get(last_good, {})
+		var path := str(good_info.get("path", slot_path(last_good)))
+		var sha := str(good_info.get("sha256", ""))
+		var version := int(good_info.get("version", 0))
+		if FileAccess.file_exists(path) and verify_sha256(path, sha):
+			var loaded := ProjectSettings.load_resource_pack(path, true)
+			if loaded:
+				state["active_slot"] = last_good
+				state["slots"] = slots
+				save_update_state(state)
+				out["rolled_back"] = true
+				out["slot"] = last_good
+				out["version"] = version
+				out["error"] = reason + "; rolled back to previous slot"
+				return out
+	# No good slot to roll back to; clear active slot so base APK runs.
+	state["active_slot"] = ""
+	state["slots"] = slots
+	save_update_state(state)
+	out["rolled_back"] = true
+	out["error"] = reason + "; rolled back to base game"
+	return out
+
+static func active_update_label(state: Dictionary) -> String:
+	var active := str(state.get("active_slot", ""))
+	if active != SLOT_A and active != SLOT_B:
+		return "base"
+	var slots: Dictionary = state.get("slots", {})
+	var info: Dictionary = slots.get(active, {})
+	var ver := int(info.get("version", 0))
+	if ver <= 0:
+		return "slot %s" % active.to_upper()
+	return "v%s · slot %s" % [str(ver), active.to_upper()]

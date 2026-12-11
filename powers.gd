@@ -12,6 +12,14 @@ extends RefCounted
 ## power fantasy and the race track still matters.
 
 const DEFS := {
+	"heal": {
+		"name": "Heal",
+		"desc": "Hold to slowly heal",
+		"key": "H",
+		"cooldown": 0.0,
+		"unlock_hint": "BUILT IN",
+		"builtin": true,
+	},
 	"fireball": {
 		"name": "Fireball",
 		"desc": "Hurl an exploding fireball",
