@@ -34,6 +34,10 @@ zombies, retrieving tokens."
 Already fixed in v1.25.1 (do not redo): gun fires on the rooftop,
 FIREBALL/GLIDE touch buttons, tower next-floor door unlocks on clear.
 
+Also in this build, per Jesse (Dec 11, 2026): an **in-game update
+system using A/B slots, so no game restart is required** — see its own
+section below. It is built first; the a/b/c content updates ride on it.
+
 ## Starting point
 - Start from latest `main` (v1.25.1, versionCode 29). Work on `main`
   directly, one build, then push.
@@ -50,6 +54,57 @@ FIREBALL/GLIDE touch buttons, tower next-floor door unlocks on clear.
   GitHub release assets on this repo. Deploying the manifest + packs is
   Playto's step, not yours — you build, verify, and report the exact
   manifest values (name, version, sha256, bytes) for both packs.
+
+---
+
+## In-game update system (A/B slots, no restart) — build first
+
+Jesse's order (Dec 11, 2026): "we need to implement an in game update
+system use a/b so no game restart required."
+
+Today the tower/track packs update in-game, but the main game only
+updates by downloading and installing a whole new APK. Extend updating
+to the main game itself, A/B style:
+
+- **A/B slots.** Two update slots on the device
+  (`user://updates/slot_a.pck`, `user://updates/slot_b.pck`) plus an
+  active-slot pointer. An update downloads into the *inactive* slot,
+  is sha256-verified there, and only then does the pointer flip. The
+  previously working slot is never touched by a download and is kept
+  until the new slot has loaded successfully once (boot-ok marker).
+  If the new slot fails to load, the game rolls back to the old slot
+  automatically and tells the player what happened. No update can
+  brick the game.
+- **Manifest.** Extend the existing manifest schema with a `core`
+  entry (same fields: `name`, `version`, `url`, `sha256`, `bytes`)
+  beside `tower` and `track`. Core version is the game version the
+  update brings (e.g. 1.26.1). Add `min_apk_version`: if an update
+  needs a newer APK shell than the installed one, the game says so
+  plainly ("This update needs the new app install") instead of
+  half-applying.
+- **What can and cannot update in-game — state this honestly in the
+  report.** Everything in resource packs can: scenes, scripts, models,
+  textures, data (loaded with `load_resource_pack(..., replace_files)`
+  so update resources override core ones). The Godot engine binary,
+  Android manifest/permissions, and native libraries cannot — those
+  still need an APK install, and `min_apk_version` is how the game
+  knows. Prove script override actually works: headless check that
+  loads an update pack containing a changed script, instantiates it,
+  and observes the new behaviour. If script override does not work in
+  Godot 4.7.2, report that piece BLOCKED with evidence — do not fake
+  it with a restart in disguise.
+- **No restart.** Check for updates on launch (non-blocking) and from
+  a "Check for updates" button on the title/pause screen. Download in
+  the background with progress + cancel; gameplay continues. Apply at
+  a safe point only — title screen, or pause menu "Apply update" with
+  player confirmation, never mid-combat: fade to black (the door
+  transition), flip slot, load the pack, reload the scene, fade in.
+  No app relaunch, no reinstall, save data untouched. Title screen
+  shows the running version and slot (e.g. "1.26.1 · slot B").
+- **Tests.** Slot flip only after verify; tampered hash rejected and
+  old slot untouched; rollback on unloadable pack; manifest with core
+  entry parses (valid + malformed); `min_apk_version` gate blocks with
+  the clear message; apply-reload preserves save data.
 
 ---
 
@@ -238,7 +293,9 @@ and the manifest entry (version 2). Load-verify headless as B4.
   track course continuity (C1), companion follow/attack/retrieve (A8),
   car-skill grant + town-driving gate (C2/A9), boss phases + glide grant
   (B1), tutorial triggers fire once (B2), special-currency total math
-  (A13).
+  (A13), and the update-system checks (slot flip after verify, tampered
+  hash rejected, rollback, `min_apk_version` gate, script-override
+  proof).
 
 ## Export + verify (you build AND export everything yourself)
 - The export includes the main game AND updates to the packs: core APK
@@ -262,6 +319,10 @@ and the manifest entry (version 2). Load-verify headless as B4.
   exact failure, and stop.
 
 ## Done means
+0. In-game A/B update system works: update downloads to the inactive
+   slot, verifies, flips, applies with a fade-reload and no app restart;
+   bad update rolls back; `min_apk_version` gate is honest; script
+   override proven or that piece reported BLOCKED with evidence.
 1. 1.26.a: streets/sidewalks line up everywhere; grass in free roam;
    sky and sun visible; ambient people, guns, arms-on-gun, and
    character model upgraded; Playto companion follows, barks, attacks,
