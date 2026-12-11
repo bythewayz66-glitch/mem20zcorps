@@ -1,0 +1,11 @@
+Model Information:
+* title:	Low Poly Shotgun - Game ready
+* source:	https://sketchfab.com/3d-models/low-poly-shotgun-game-ready-d932d5005daf48bd8ac0897915f02adf
+* author:	Koten (https://sketchfab.com/koten)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Low Poly Shotgun - Game ready" (https://sketchfab.com/3d-models/low-poly-shotgun-game-ready-d932d5005daf48bd8ac0897915f02adf) by Koten (https://sketchfab.com/koten) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
