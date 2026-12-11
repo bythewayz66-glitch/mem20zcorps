@@ -139,6 +139,8 @@ var _reload_btn: Button
 var _jump_btn: Button
 var _weapon_btn: Button
 var _interact_btn: Button
+var _fireball_btn: Button
+var _glide_btn: Button
 var _prompt_label: Label
 var _fade_rect: ColorRect
 var _joy_base: Panel
@@ -2442,19 +2444,20 @@ func _tower_tick(delta: float) -> void:
 	# Floor clear fires once, the moment the last zombie dies.
 	if not _tower_cleared and zombies.is_empty():
 		_tower_floor_cleared()
-	# Next-floor/roof door (east wall): locked until that level ships.
-	# Floor 2-4 -> next floor locked; Floor 5 -> roof (ships now).
-	if player != null and (_tower_floor == 2 or _tower_floor == 3 or _tower_floor == 4 or _tower_floor == 5):
+	# Next-floor/roof door (east wall): clearing the floor unlocks it
+	# in the same visit — no leaving and re-entering the tower.
+	if player != null and _tower_floor >= 1 and _tower_floor <= 5:
 		var next_door := Vector3(arena_half - 1.5, 0, 0)
 		if player.global_position.distance_to(next_door) < TowerData.DOOR_RANGE:
 			if _tower_floor == 5:
 				if _tower_cleared:
-					_show_prompt("ENTER ROOF  [E]", "enter_roof")
+					_show_prompt("ENTER ROOF  [USE]" if touch_mode else "ENTER ROOF  [E]", "enter_roof")
 				else:
 					_show_prompt("ROOF — CLEAR FLOOR 5 FIRST", "")
+			elif _tower_cleared:
+				_show_prompt(("ENTER FLOOR %d  [USE]" % (_tower_floor + 1)) if touch_mode else ("ENTER FLOOR %d  [E]" % (_tower_floor + 1)), "enter_next_floor")
 			else:
-				var next_floor := _tower_floor + 1
-				_show_prompt("FLOOR %d — LOCKED UNTIL FLOOR %d SHIPS" % [next_floor, next_floor], "")
+				_show_prompt("FLOOR %d — CLEAR FLOOR %d FIRST" % [_tower_floor + 1, _tower_floor], "")
 			return
 	# Stairwell prompt: leave once the floor is clear, otherwise the
 	# door tells the player what is left to do.
@@ -2515,6 +2518,17 @@ func _enter_roof() -> void:
 	if state != "tower" or not _tower_cleared:
 		return
 	GameSave.launch_level = Levels.ROOF_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _enter_next_floor() -> void:
+	if state != "tower" or not _tower_cleared or _tower_floor < 1 or _tower_floor > 4:
+		return
+	# Explicit mapping: level indices are F1=6 F2=7 F3=8 F4=9 TRACK=10
+	# F5=11 ROOF=12, so 6 + floor would land on the track from Floor 4.
+	var next_levels := [Levels.TOWER_F2_INDEX, Levels.TOWER_F3_INDEX, Levels.TOWER_F4_INDEX, Levels.TOWER_F5_INDEX]
+	GameSave.launch_level = int(next_levels[_tower_floor - 1])
 	GameSave.launch_run = {}
 	_fade_out_and_change_scene()
 
@@ -2976,6 +2990,8 @@ func _do_prompt_action() -> void:
 			_exit_car()
 		"enter_roof":
 			_enter_roof()
+		"enter_next_floor":
+			_enter_next_floor()
 		"roof_stairs":
 			_exit_roof_stairs()
 		"roof_jump":
@@ -3603,6 +3619,23 @@ func _build_hud() -> void:
 	_interact_btn.pressed.connect(func() -> void: _interact_pressed = true)
 	_interact_btn.visible = false
 	hud.add_child(_interact_btn)
+	# Power buttons (touch has no F/G keys): FIREBALL taps the power,
+	# GLIDE is held while falling. Locked powers show the locked banner.
+	_fireball_btn = _hbutton("FIREBALL", 18)
+	_fireball_btn.custom_minimum_size = Vector2(110, 56)
+	_fireball_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_fireball_btn.position = Vector2(-400, -330)
+	_fireball_btn.pressed.connect(func() -> void: _use_power("fireball"))
+	_fireball_btn.visible = touch_mode
+	hud.add_child(_fireball_btn)
+	_glide_btn = _hbutton("GLIDE", 18)
+	_glide_btn.custom_minimum_size = Vector2(110, 56)
+	_glide_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_glide_btn.position = Vector2(-400, -400)
+	_glide_btn.button_down.connect(func() -> void: Input.action_press("glide"))
+	_glide_btn.button_up.connect(func() -> void: Input.action_release("glide"))
+	_glide_btn.visible = touch_mode
+	hud.add_child(_glide_btn)
 	_build_breather_panel()
 	_build_pause_panel()
 	_build_over_panel()
@@ -4030,11 +4063,11 @@ func _process(delta: float) -> void:
 	if player.view_mode == 2 and not touch_mode:
 		_set_aim_from_screen(get_viewport().get_mouse_position())
 	# Firing intent — only during a wave, while free-roaming the town,
-	# or inside the tower.
+	# inside the tower, or on the roof (boss arena).
 	if touch_mode:
-		player.want_fire = (_fire_held or _aim_dragging) and (state == "wave" or state == "roam" or state == "tower")
+		player.want_fire = (_fire_held or _aim_dragging) and (state == "wave" or state == "roam" or state == "tower" or state == "roof")
 	else:
-		player.want_fire = _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (state == "wave" or state == "roam" or state == "tower")
+		player.want_fire = _mouse_fire and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (state == "wave" or state == "roam" or state == "tower" or state == "roof")
 	# Turrets fight on their own during a wave.
 	if state == "wave" and not _turrets.is_empty():
 		_fire_turrets(delta)

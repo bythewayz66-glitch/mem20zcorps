@@ -86,6 +86,10 @@ func _init() -> void:
 	# Exit is gated until the floor is clear.
 	game._exit_tower()
 	_check("exit blocked before clear", game.state == "tower")
+	# Next-floor door (east wall) is gated until the floor is clear.
+	game.player.position = Vector3(11.5, 0.2, 0.0)
+	game._tower_tick(0.1)
+	_check("next-floor door locked before clear", game._prompt_label.visible and game._prompt_action == "" and game._prompt_label.text.begins_with("FLOOR 2 — CLEAR FLOOR 1 FIRST"))
 
 	# Clear the floor: every zombie dies, bonus pays once, stairwell opens.
 	game.save_data["tower_floor"] = 0
@@ -110,6 +114,12 @@ func _init() -> void:
 	game.player.position = Vector3(0, 0.2, 0.0)
 	game._tower_tick(0.1)
 	_check("stairwell prompt hides when walking away", not game._prompt_label.visible)
+	# Clearing the floor unlocks the next-floor door in the same visit
+	# (no leaving and re-entering the tower).
+	game.player.position = Vector3(11.5, 0.2, 0.0)
+	game._tower_tick(0.1)
+	_check("next-floor door unlocks after clear", game._prompt_label.visible and game._prompt_action == "enter_next_floor")
+	_check("next-floor prompt names floor 2", game._prompt_label.text.begins_with("ENTER FLOOR 2"))
 
 	game.queue_free()
 	await process_frame

@@ -88,6 +88,18 @@ func _init() -> void:
 	_check("roof has stairs marker", game.get_node_or_null("RoofStairs") != null)
 	_check("roof has jump marker", game.get_node_or_null("RoofJumpOff") != null)
 
+	# Gun fires on the roof (regression: "roof" was missing from the
+	# firing gate, so want_fire stayed false in the boss arena).
+	game.touch_mode = true
+	game._fire_held = true
+	await process_frame
+	_check("gun want_fire on roof (touch)", game.player != null and game.player.want_fire == true)
+	game._fire_held = false
+	await process_frame
+	# Touch power buttons exist (a phone has no F/G keys).
+	_check("touch fireball button exists", game._fireball_btn != null)
+	_check("touch glide button exists", game._glide_btn != null)
+
 	# Kill OpenClaw.
 	var boss_ref: Boss = game.boss
 	if boss_ref != null:
