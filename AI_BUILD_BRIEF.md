@@ -1,200 +1,113 @@
-# AI BUILD BRIEF — ZCorpse Floor 5 (Monsters) + Roof Boss OpenClaw
+# AI BUILD BRIEF — ZCorpse Model-Swap Pass → v1.20.0, versionCode 23
 
-> **Who this is for:** another AI agent. Jesse (the founder) is handing you these two
-> builds because Playto's own builders kept getting flagged. You build them, you push
-> them, you hand them back to Playto — **read the whole file before touching anything.**
+> **Who this is for:** another AI agent. Jesse (the founder) is handing you this
+> build because Playto's own builders kept getting flagged. You build it, you push
+> it, you hand it back to Playto — **read the whole file before touching anything.**
 >
 > **What this is:** ZCorpse, a Godot 4.7.2 3D zombie survival game set in the real town
 > of La Jara, Colorado. Repo: `https://github.com/bythewayz66-glitch/mem20zcorps`
 > (local checkout: `~/workspace/zcorpse`). Branch: `main`.
 >
-> **Current state (verified Dec 8, 2026):** v1.16.0, versionCode 19, commit `b904357`,
-> on `main` and `origin/main`, working tree clean. 16 headless test suites, 574 checks,
-> 0 failed. APK `~/workspace/zcorpse-debug.apk`, 489,603,826 bytes, signed, apksigner OK.
-> Shipped: free-roam real La Jara town (49 buildings, 18 streets), tower Floors 1–4
-> (employees, execs, security guards + captain, board zombies), Gorethax boss,
-> weapons, ambient NPCs/vehicles, cop behaviour, day/night, and the race track
-> (representative lot + drivable course, driving locked).
-> **NOT built yet:** Floor 5 (monsters) and the roof boss OpenClaw. That is what this
-> file is about. Fireball unlocks on Floor 5 clear and glide is earned by killing
-> OpenClaw — both are part of these builds (see below). The drivable car comes
-> **after** these two builds (Jesse picked the Sanremo '70 detailed rally car;
-> Playto runs the model-swap pass for it separately).
->
-> **Models:** every model this brief lists is committed in this repo under
-> `models/swap_src/` — clone the repo and you have them. Do NOT look in
-> `~/workspace/browser_downloads/`; those are Playto's local copies, not the
-> source of truth. Local-only files are how agents fall out of sync.
->
-> **What came before (read the old reports before you start):**
-> `docs/handoff/floor3-BLOCKED.md`, `docs/handoff/floor4-BLOCKED.md`,
-> `docs/handoff/track-BLOCKED.md` — the pattern for every build in this file.
-> Floors 1–4 and the track are the reference implementations; read them first.
+> **Current state (verified Dec 10, 2026):** v1.19.0, versionCode 22, commit `a9289d5`,
+> on `main` and `origin/main`, working tree clean. 18 headless test suites, 784 checks,
+> 0 failed. APK 500,617,885 bytes, signed, apksigner OK. Shipped: free-roam real La Jara
+> town (49 buildings, 18 streets), tower Floors 1–5 + roof boss OpenClaw (tower
+> complete, 180 zombies + OpenClaw), Gorethax boss, weapons, ambient NPCs/vehicles,
+> cop behaviour, day/night, race track (representative lot + drivable course, driving
+> locked), Floor 4 decor (real leather chairs + Victorian paintings).
+> **NOT built yet:** the model-swap pass and the drivable car. This file is about
+> the swap pass ONLY. The drivable car comes **after** this build.
 
----
+## 1. The build: model-swap pass → v1.20.0, versionCode 23
 
-## 1. The two builds, in this exact order
+**Design (Jesse's order, Dec 8–10, 2026):** swap in the downloaded models that fit
+now, with Jesse's picked car as the parked showpiece. Place sensibly. Report what
+went in, what did not, and why.
 
-Do them **one at a time, in order**: Floor 5, then the roof boss. Finish, test,
-export, commit, push, and write the handoff report for one build before starting
-the next. Do not batch them into one commit.
+### The showpiece — Sanremo '70 detailed, parked at the Track Lot
 
-### Build 4 — Tower Floor 5: Monsters → v1.17.0, versionCode 20
+- **File (committed in `models/swap_src/`):**
+  `browser-download-20261208T221445.601495596Z-3-sanremo_70_-_low_poly_model.glb`
+  — "Sanremo '70 - Low poly model" by Daniel Zhabotinsky, CC Attribution,
+  7,157,500 bytes, 26 meshes, 81 nodes, 16 images, 13.6k tris, detailed version,
+  four separate wheel stocks + steering wheel. Jesse picked this one Dec 8, 2026
+  over the stock-cars pack and the Sanremo retro. It has NO `KHR_mesh_quantization`
+  (extensions are `KHR_materials_specular`, `KHR_texture_transform`,
+  `KHR_materials_clearcoat`) — it imports directly.
+- **Placement:** parked showpiece at the Track Lot `(110, 0, 60)` — the
+  representative track area in the free-roam town. Position it sensibly: clear of
+  the track-entry prompt, the checkpoint arch, the grandstand, the pit garage, the
+  control tower, and the tyre stacks / cones / flag posts already there. It is a
+  **static parked prop** — no vehicle code, no driving physics, no car-selection,
+  no interaction prompt to drive it. Driving stays locked until the car build.
+- **Credit:** record the full credit line in your handoff report (author, licence,
+  Sketchfab URL) — Playto adds it to the spec credits. Do not edit the spec
+  yourself; it lives outside this repo.
 
-**Design (decided by Jesse, Dec 8, 2026):** monster floor — the tower's lair.
-**20 monsters + 8 caged monsters that break out on approach.**
+### The rest of the pass — audit, then swap what fits
 
-- Monsters are the **toughest regular zombies in the tower** — tougher than the
-  Floor 4 board zombies. Lab-made, wrong, hungry.
-- The 8 caged monsters are **dormant in their cages until the player approaches**
-  (same mechanic as hiders: dormant until within `HIDER_RANGE`, 8.0 m — then they
-  break out of the cage and attack). They are the same monster kind, not a
-  separate type.
-- Decor must read as a monster lair: **cages, chains, lab equipment, broken
-  containment, bones, green glow.**
-- Own larger arena (Floors 2–4 are 30×30 m, half 15.0 — match that scale unless
-  the decor needs more; record the actual size in your report).
-- Same door + fade entry as Floors 1–4. The roof door up is **locked until the
-  roof ships** (prompt: "ROOF — LOCKED UNTIL ROOF SHIPS").
-- First clear pays **+150 tokens** (`CLEAR_BONUS` in `tower_consts.gd`).
-- **Clearing Floor 5 unlocks fireball permanently.** Fireball already exists in
-  `powers.gd` (`Powers.DEFS`, F key, 2-second cooldown, AoE 80 damage, 4.5 m
-  radius, implemented v1.7.0, locked until the tower is cleared) — your job is
-  to wire the unlock to Floor 5 first clear, following the existing power-unlock
-  pattern in the code. Read `powers.gd` first; do not re-implement fireball.
+- **Audit first:** compare `models/swap_src/` (the committed source inventory)
+  against `models/swap/_report.json` (142 entries — what is already normalised
+  and placed) and the placements in `game.gd` / `town_real.gd`. Pick the models
+  that fit **now** and are not yet in the game: static props, parked vehicles,
+  and buildings not yet placed. Place each one sensibly where it belongs on the
+  real La Jara map.
+- **EXCLUDE — do not place these in this pass:**
+  - Race kit / circuit / go-kart pieces (items 71–95) — they wait for their own
+    builds; the track props already placed stay as they are.
+  - Monster / Floor 5 lair decor — already placed in the tower.
+  - Hospital hall by Katydid — a commenter alleged Silent Hill origin; that
+    allegation is unverified, so the hall stays out.
+  - MrOne Neighbourhood Police Station (CC BY-NC) — must be swapped before
+    commercial sale; do not place it.
+  - `hospital_props` and `subway_counter` (Sketchfab Standard, licence unverified
+    for commercial use) — do not place them.
+  - Anything whose licence you cannot verify as shippable from its source page
+    or the spec credits — leave it out and say why in your report.
+- **Report what did NOT go in and why** — every audited model that stays out gets
+  one line in your handoff report with the reason (already placed, wrong build,
+  licence, doesn't fit, or other). No silent omissions.
 
-**Stats — targets derived from Jesse's stated ratios (record the actual values
-you ship in your report):**
+**Normalisation (read `tools/normalize_models.py` first — the Floor 3 / Floor 4 /
+track normalisations are the reference):** real-world metres, feet on the ground,
+common facing direction. Place normalised GLBs in `models/swap/` and update
+`models/swap/_report.json` following the existing entries.
+**Scale note (learned Dec 8, 2026):** check each source's real size in the report
+before choosing a scale — the track go-kart props were wrongly set to 0.01 and came
+out 1 cm tall; their sources were already in metres, so 1.0 was correct. Do not
+assume a scale; measure.
+**Import note (learned Dec 10, 2026):** new GLBs need a Godot import pass before
+`load()` can instantiate them — run
+`timeout 180 <godot> --headless --path <your checkout> --import` after adding
+models, or the game will load nulls. The 10 original `KHR_mesh_quantization` GLBs
+(items 56–59, 90–95) were removed from the repo Dec 10, 2026 because Godot 4.7.2
+can never import them; their dequantized copies under `models/swap_src/` are the
+real sources. Do not re-add the originals.
 
-| kind | HP | speed | damage | notes |
-| --- | --- | --- | --- | --- |
-| board (Floor 4, shipped) | 172.5 | 1.20054 | 27 | score 225, slowest human zombie |
-| **monster (target)** | ~250 | ~1.1 | ~35 | ~1.5× board HP, slow, heaviest regular hits; score above board's 225; record value |
-| caged monster | same as monster | same | same | dormant in cage until player within 8.0 m, then breaks out |
+**Code touchpoints (mirror the track-props placement — read the files first):**
 
-**Decor — already downloaded and verified on disk (do NOT re-hunt, do NOT
-Kilnz-build these):**
+- `game.gd`: place the showpiece and the swapped models following the existing
+  track-props / building-swap placement pattern. Do not add any vehicle, driving,
+  or car-selection code paths. Do not touch tower floors, powers, dialogue, or
+  anything outside this pass.
+- `tests/`: extend `tests/swap_test.gd` following its existing patterns, and
+  `tests/track_test.gd` for the showpiece. Cover: Sanremo showpiece present at
+  the Track Lot, parked (no driving code paths touch it), each newly placed model
+  present with its footprint fitting its lot, and no regressions. Run ALL 18
+  suites headless with 0 failed.
+- `export_presets.cfg`: bump to versionName **1.20.0**, versionCode **23**.
 
-All in `models/swap_src/` in this repo (committed — clone and they're there).
-None of these use `KHR_mesh_quantization` — they import directly.
+**Models:** every model this brief lists is committed in this repo under
+`models/swap_src/` — clone the repo and you have them. Do NOT look in
+`~/workspace/browser_downloads/`; those are Playto's local copies, not the
+source of truth. Local-only files are how agents fall out of sync.
 
-| file | what it is |
-| --- | --- |
-| `browser-download-20261208T212328.000258035Z-0-skeleton_zombie.glb` | **the monster base** — "Skeleton zombie" by hallercito, CC Attribution (credit it in the spec credits), 12.5k tris, rigged, 1 animation "Take 001". Jesse picked this one Dec 8, 2026. All 20 + 8 monsters use this base. |
-| `browser-download-20261208T192541.681908846Z-61-low_poly_skeleton_in_cage.glb` | skeleton in a cage (caged monsters sit in these) |
-| `browser-download-20261208T192606.992119560Z-62-low-poly_stylized_bones_set__bone_prop_pack.glb` | bones set |
-| `browser-download-20261208T192641.378050649Z-63-containment-cell.glb` | containment cell |
-| `browser-download-20261208T192717.760929854Z-64-stasis-tube.glb` | stasis tube (lab equipment) |
-| `browser-download-20261208T192803.032714395Z-65-specimen-tank.glb` | specimen tank (lab equipment) |
-| `browser-download-20261208T192847.614980832Z-66-specimen-rack.glb` | specimen rack (lab equipment) |
-| `browser-download-20261208T192910.139056609Z-67-bone-warrior-3a0f95.glb` | bone warrior (extra monster variant / lair statue — use as lair decor, not a separate enemy kind unless it fits the count) |
-
-- **Chains and green glow have no model files — build them in code** the way
-  Floors 1–4 build walls, frames, and windows in code. Chains: primitives
-  (torus/cylinder links) hung from the ceiling and walls. Green glow: green
-  point lights + emissive panels in code. **Do not fake a chain model, do not
-  download one.**
-- Normalise every new GLB with `tools/normalize_models.py` first (read that file
-  for its usage; the track normalisation is the reference: real-world metres,
-  ground origin, consistent facing). Place the normalised GLBs in `models/swap/`
-  and update `models/swap/_report.json` following the existing entries.
-  **Scale note (learned Dec 8, 2026):** check each source's real size in the
-  report before choosing a scale — the track go-kart props were wrongly set to
-  0.01 and came out 1 cm tall; their sources were already in metres, so 1.0 was
-  correct. Do not assume a scale; measure.
-
-**Code touchpoints (mirror Floor 4 exactly — read the files first):**
-
-- `tower_consts.gd`: add a Floor 5 entry to `FLOORS` (count 20, caged 8, kind
-  `"monster"`). Add `MONSTER_*` tuning consts following the `BOARD_*` pattern.
-  `next_enterable_floor()` extends automatically from `FLOORS`.
-- `levels.gd`: add a Floor 5 level entry following Floor 4 (index 9) — Floor 5
-  is index 10... **CAREFUL: the race track already took index 10**
-  (`Levels.TRACK_INDEX = 10`). Floor 5 is index **11**. Add a `TOWER_F5_INDEX`
-  constant following the F1–F4 constants. Update every level-count expectation
-  (the track build updated floor2/floor3/floor4/roam/tower tests for 11 levels;
-  there are now 12 — update them again and keep them green).
-- `game.gd`: `_tower_floor` **must be resolved BEFORE `_build_arena()`** (a Floor 2
-  bug was exactly this ordering). Add a `_build_tower_floor5()` case in
-  `_build_tower_floor()` following `_build_tower_floor4()`. Advance the roof-door
-  lock prompt to "ROOF — LOCKED UNTIL ROOF SHIPS".
-- `zombie.gd`: add a `make_monster()` following `make_board()`. The caged
-  monsters use the same constructor with a dormant-until-approach flag,
-  following the hider pattern.
-- `powers.gd`: wire fireball's permanent unlock to Floor 5 first clear.
-- `tests/`: add `tests/floor5_test.gd` following `tests/floor4_test.gd` (62 checks).
-  It must cover: floor def exists, 20 + 8 spawn, monster HP above board, monster
-  damage above board, caged monsters dormant until 8.0 m then active, decor GLBs
-  present, roof door locked, first-clear bonus 150, fireball unlocked on clear.
-
-### Build 5 — Roof Boss: OpenClaw → v1.18.0, versionCode 21
-
-**Design (decided by Jesse, Dec 8, 2026):** the tower roof, final boss fight.
-**OpenClaw — one boss, named by Jesse.**
-
-- The roof is a **bounded parapet-roof arena** with a rooftop block — handled
-  similar to a floor during the fight (Jesse's words: "Roof is handles similer
-  to a floor during the fight afterwards you can jump off or run downt he
-  stirs"). After the fight you can **jump off the roof or run down the stairs**.
-- The fight opens with a **Gorethax-style cutscene: letterbox + caption card**
-  — follow the Gorethax boss code pattern (read it first; the boss test suite
-  is the reference for how a boss fight is structured and tested).
-- **Killing OpenClaw grants glide permanently** — power #2, the second bonus
-  skill (Jesse Dec 8, 2026 ~12:10 MST: "Glideing is a second bonus skill you
-  get for killing openclaw"). Glide is "skillful falling" — **never flight,
-  never altitude gain**, and it never makes driving pointless. Wire the grant
-  to the OpenClaw kill in `powers.gd`, following the fireball-unlock pattern
-  from Build 4. The roof jump-off is glide's first use.
-- The roof is entered through the roof door from Floor 5, which opens once
-  Floor 5 is cleared (Build 4) — your build makes the door lead somewhere.
-- After the kill: an in-game prompt offering the jump-off (glide) or the stairs
-  down. Both must work — the jump-off glides the player to the street, the
-  stairs return to the tower.
-
-**Stats — targets (record the actual values you ship in your report):**
-
-| kind | HP | speed | damage | notes |
-| --- | --- | --- | --- | --- |
-| monster (Floor 5) | ~250 | ~1.1 | ~35 | score above board's 225 |
-| **OpenClaw (target)** | ~500 | ~1.3 | ~40 | the tower's final boss — toughest single fight; clearly above any one monster; score above all regular zombies; record value |
-
-- Boss attacks, telegraphs, and arena details are **not pre-designed** — design
-  them following the Gorethax boss pattern (telegraphed attacks the player can
-  dodge, phases if the pattern supports them) and **record exactly what you
-  built** in your handoff report. Do not invent lore beyond "OpenClaw, the
-  tower's final boss". Do not change Gorethax.
-
-**Decor — already downloaded and verified on disk:**
-
-| file | what it is |
-| --- | --- |
-| `browser-download-20261208T192057.875300835Z-53-low_poly_robot_-_rigged__animated_free.glb` | **OpenClaw's body** — Vuena low-poly robot, CC BY 4.0 (credit CC-BY in the spec credits). Rigged + animated. Use as the boss model. |
-
-- The parapet, rooftop block, and roof floor are **architecture built in code**,
-  following how Floors 1–4 build walls and rooms in code. No roof model exists
-  on disk and none is needed.
-- Normalise the robot GLB with `tools/normalize_models.py`, place in
-  `models/swap/`, update `models/swap/_report.json`.
-
-**Code touchpoints:**
-
-- `tower_consts.gd`: add a roof entry (boss count 1, kind `"openclaw"`),
-  `OPENCLAW_*` tuning consts. The roof is a level, not a floor — follow how
-  the race track (`TRACK_INDEX`) is a level entry, not a `FLOORS` entry.
-- `levels.gd`: add a roof level entry (index 12), `ROOF_INDEX` constant.
-  Update level-count expectations again (13 levels total).
-- `game.gd`: add the roof build + boss-fight case, the Gorethax-style cutscene
-  (letterbox + caption card), the post-fight jump-off (glide) / stairs-down
-  prompts, and the roof-door entry from Floor 5. Resolve the level before
-  building the arena.
-- `zombie.gd` (or the boss code where Gorethax lives — read it first): add
-  `make_openclaw()` following the boss pattern.
-- `powers.gd`: wire glide's permanent grant to the OpenClaw kill.
-- `tests/`: add `tests/roof_test.gd` following `tests/floor2_test.gd`. Cover:
-  roof level def exists, OpenClaw spawns (1), boss HP/damage above monster,
-  cutscene triggers (letterbox + caption), glide granted on kill, glide is
-  falling-only (no altitude gain), jump-off and stairs-down both work, roof
-  door opens after Floor 5 clear.
+**What came before (read the old reports before you start):**
+`docs/handoff/floor3-BLOCKED.md`, `docs/handoff/floor4-BLOCKED.md`,
+`docs/handoff/track-BLOCKED.md`, `docs/handoff/floor5-report.md`,
+`docs/handoff/roof-report.md` — the pattern for every build in this file.
+Floors 1–4, the track, Floor 5, and the roof are the reference implementations;
+read them first.
 
 ---
 
@@ -204,10 +117,10 @@ None of these use `KHR_mesh_quantization` — they import directly.
   invented models, no "TODO" left in shipped code. Completion is the only
   acceptable result. If a model does not exist on disk, say so in your report —
   never fake one.
-- **Verify, don't guess.** Read the file before you change it. Floor 2 is the
-  reference implementation for every pattern in this brief — read
-  `_build_tower_floor2()` in `game.gd`, `tower_consts.gd`, `levels.gd`, and
-  `tests/floor2_test.gd` before writing a line.
+- **Verify, don't guess.** Read the file before you change it. The track build
+  is the reference implementation for placement in this brief — read the
+  track sections of `game.gd`, `tools/normalize_models.py`, and
+  `tests/track_test.gd` before writing a line.
 - **Never local-only.** Every finished build is committed AND pushed to
   `origin/main` in the same session. If a push conflicts, pull, rebase, re-run
   the tests, and push again — never force-push.
@@ -216,12 +129,10 @@ None of these use `KHR_mesh_quantization` — they import directly.
 - **Do not renumber versions.** v1.10.0 was once renumbered from a briefly shipped
   v2.0.0 — never again. Version bumps are in `export_presets.cfg`
   (`version/code`, `version/name`).
-- **Do not touch anything outside these two builds.** No drivable car (that is
-  the NEXT build after these two, and Jesse picked the Sanremo '70 detailed
-  rally car for it — Playto runs the model-swap pass separately), no police-car
-  driving, no balance changes to shipped floors. Police cars stay ambient/parked.
-  Fireball and glide are in scope ONLY as the unlock/grant wiring described in
-  Builds 4 and 5 — do not redesign the powers themselves.
+- **Do not touch anything outside this build.** No drivable car (that is the
+  NEXT build after this pass), no police-car driving, no balance changes to
+  shipped floors, no tower changes, no dialogue changes. Police cars stay
+  ambient/parked. The Sanremo is a parked prop in this build — nothing more.
 - **Sketchfab rule (for any model you touch):** converted glTF/GLB copy at 1K/2K
   textures, never Original. Every model in this brief is already downloaded —
   you should not need to download anything.
@@ -251,17 +162,15 @@ handoff report**.
   (The export script `tools/run_zcorpse_export.py` is Playto's; it checks
   for the templates first and fails with download instructions if they are
   missing — that path is for her machine, not yours.)
-- Verify APK: `aapt2 dump badging <apk>` — find `aapt2` in your own Android
-  SDK's build-tools dir (e.g. `$ANDROID_SDK_ROOT/build-tools/*/aapt2`).
-  Check `versionCode`, `versionName`, and byte size match what you shipped.
-- Existing suites to keep green (16 suites, 574 checks at v1.16.0, 0 failed):
-  ambient, boss, fence, gun, realmap, roam, shack_car, swap, tire, token, tower,
-  zombie, floor2, floor3, floor4, track — plus your new floor5 / roof suites.
+- Existing suites to keep green (18 suites, 784 checks at v1.19.0, 0 failed):
+  ambient, boss, fence, floor2, floor3, floor4, floor5, gun, realmap, roam,
+  roof, shack_car, swap, tire, token, tower, track, zombie — plus your
+  extended swap / track coverage.
 
 **A build is done only when ALL of these are true:**
 
 1. Code + normalised models are in the repo; `models/swap/_report.json` updated.
-2. Its new test suite exists and **every suite runs headless with 0 failed**
+2. Its extended test suites exist and **every suite runs headless with 0 failed**
    (old suites included — no regressions).
 3. Version bumped (`export_presets.cfg`); APK exported and `aapt2`-verified
    by Playto (you do not export — see Section 3).
@@ -274,21 +183,22 @@ Playto is Jesse's Chief of Staff. She independently verifies every build before
 Jesse is told it is done. **Your job is to make her verification easy, not to
 tell Jesse it is done yourself.**
 
-After EACH build:
+After the build:
 
-1. Write a report file in the repo at `docs/handoff/<build>-report.md`
-   (e.g. `docs/handoff/floor5-report.md`, `docs/handoff/roof-report.md`).
+1. Write a report file in the repo at `docs/handoff/swap-report.md`.
    Commit and push it with the build.
 2. The report must contain:
    - Build name, version + versionCode, **commit hash** (full, from `git rev-parse HEAD`).
-   - What was built: zombie counts, stats actually shipped (HP / speed / damage /
-     score per kind), arena size, decor used + which source file each came from.
+   - What went in: every model placed, which source file each came from, where
+     it was placed, and its measured size.
+   - What did NOT go in and why — one line per audited model left out.
+   - The Sanremo showpiece: exact position, and confirmation it is parked only
+     (no driving code paths).
    - Test results: every suite name + check count, **0 failed**, and the exact
      commands you ran.
-   - APK verification: `aapt2` output values (versionCode, versionName, byte size).
-   - What was NOT done / known gaps / deviations from this brief — especially
-     the Floor 5 chains/green-glow approach and the OpenClaw fight design you
-     chose (attacks, phases). No surprises.
+   - Full credit lines for every newly placed model (author, licence, URL) so
+     Playto can add them to the spec credits.
+   - What was NOT done / known gaps / deviations from this brief. No surprises.
    - Exact files changed (`git show --stat HEAD` output is fine).
 3. Then tell Jesse, in one sentence: **"Build pushed — tell Playto to verify."**
    Do not tell him the build is done, working, or ready. Playto pulls
@@ -298,7 +208,7 @@ After EACH build:
 
 If you get stuck:
 
-1. Write `docs/handoff/<build>-BLOCKED.md` in the repo stating what blocked you,
+1. Write `docs/handoff/swap-BLOCKED.md` in the repo stating what blocked you,
    what you tried, and what you need (e.g. a missing file, a decision). Commit
    and push it.
 2. Tell Jesse: **"Build blocked — the report is in the repo, tell Playto to look."**
