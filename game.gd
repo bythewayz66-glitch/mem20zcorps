@@ -2595,7 +2595,10 @@ func _enter_car() -> void:
 	player.collision_mask = 0
 	player.global_position = Vector3(0, -100, 0)
 	_hide_prompt()
-	_show_banner("DRIVING — WASD DRIVE  E EXIT")
+	if touch_mode:
+		_show_banner("DRIVING — STICK TO DRIVE  USE TO EXIT")
+	else:
+		_show_banner("DRIVING — WASD DRIVE  E EXIT")
 
 
 func _exit_car() -> void:
@@ -2621,15 +2624,21 @@ func _drive_car(delta: float) -> void:
 	if not _driving or _track_car == null:
 		return
 	var accel_input := 0.0
-	if Input.is_action_pressed("move_forward"):
-		accel_input += 1.0
-	if Input.is_action_pressed("move_back"):
-		accel_input -= 1.0
 	var steer_input := 0.0
-	if Input.is_action_pressed("move_left"):
-		steer_input += 1.0
-	if Input.is_action_pressed("move_right"):
-		steer_input -= 1.0
+	if touch_mode:
+		var joy := player.touch_move
+		if joy.length() >= 0.05:
+			accel_input = -joy.y
+			steer_input = -joy.x
+	else:
+		if Input.is_action_pressed("move_forward"):
+			accel_input += 1.0
+		if Input.is_action_pressed("move_back"):
+			accel_input -= 1.0
+		if Input.is_action_pressed("move_left"):
+			steer_input += 1.0
+		if Input.is_action_pressed("move_right"):
+			steer_input -= 1.0
 
 	if accel_input > 0.0:
 		_car_speed = move_toward(_car_speed, CAR_MAX_SPEED, CAR_ACCEL * delta)
@@ -2677,12 +2686,18 @@ func _track_tick(delta: float) -> void:
 		return
 	if _driving:
 		_drive_car(delta)
-		_show_prompt("EXIT CAR  [E]", "exit_car")
+		if touch_mode:
+			_show_prompt("EXIT CAR  [USE]", "exit_car")
+		else:
+			_show_prompt("EXIT CAR  [E]", "exit_car")
 		return
 	var exit_pos := Vector3(0, 0, arena_half - 2.0)
 	# Enter car prompt takes priority when near car.
 	if _track_car != null and player.global_position.distance_to(_track_car.global_position) < 3.0:
-		_show_prompt("DRIVE SANREMO  [E]  (WASD drive, E exit)", "enter_car")
+		if touch_mode:
+			_show_prompt("DRIVE SANREMO  [USE]  (stick to drive, USE to exit)", "enter_car")
+		else:
+			_show_prompt("DRIVE SANREMO  [E]  (WASD drive, E exit)", "enter_car")
 		return
 	if player.global_position.distance_to(exit_pos) < TowerData.DOOR_RANGE:
 		_show_prompt("LEAVE TRACK  [E]", "exit_track")

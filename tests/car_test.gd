@@ -111,6 +111,126 @@ func _init() -> void:
 	g.queue_free()
 	await _await_frames(2)
 
+	# Touch-mode driving (Android, no keyboard).
+	GameSave.launch_level = Levels.TRACK_INDEX
+	GameSave.launch_run = {}
+	var tg := Game.new()
+	root.add_child(tg)
+	await _await_frames(3)
+	tg.touch_mode = true
+	tg.player.touch_move = Vector2.ZERO
+
+	# Touch prompt near car should not mention keys.
+	tg.player.global_position = tg._track_car.global_position + Vector3(2.0, 0.2, 0.0)
+	tg._track_tick(0.1)
+	_check("touch enter prompt visible", tg._prompt_label.visible)
+	_check("touch enter prompt has USE", tg._prompt_label.text.find("[USE]") != -1)
+	_check("touch enter prompt has no [E]", tg._prompt_label.text.find("[E]") == -1)
+	_check("touch enter prompt has no WASD", tg._prompt_label.text.to_upper().find("WASD") == -1)
+	_check("touch enter prompt mentions stick", tg._prompt_label.text.to_lower().find("stick") != -1)
+
+	# Enter via USE button path (_interact_pressed) in touch mode.
+	tg._interact_pressed = true
+	if tg._interact_pressed:
+		tg._interact_pressed = false
+		tg._do_prompt_action()
+	await _await_frames(2)
+	_check("touch USE enters car", tg._driving == true)
+
+	# Driving prompt in touch mode.
+	tg._track_tick(0.1)
+	_check("touch exit prompt shows USE", tg._prompt_label.text.find("[USE]") != -1)
+	_check("touch exit prompt has no [E]", tg._prompt_label.text.find("[E]") == -1)
+	_check("touch exit prompt has no WASD", tg._prompt_label.text.to_upper().find("WASD") == -1)
+
+	# Joystick at rest (dead zone) does not move car.
+	tg._track_car.global_position = Vector3(0, 0.05, 0)
+	tg._car_yaw = 0.0
+	tg._track_car.rotation.y = 0.0
+	tg._car_speed = 0.0
+	tg.player.touch_move = Vector2(0.01, -0.01) # below 0.05 magnitude
+	var rest_pos := tg._track_car.global_position
+	for _i in range(5):
+		tg._drive_car(0.1)
+	_check("touch dead-zone joystick does not move car", tg._track_car.global_position.distance_to(rest_pos) < 0.01)
+
+	# Joystick up drives car forward.
+	tg._track_car.global_position = Vector3(0, 0.05, 0)
+	tg._car_yaw = 0.0
+	tg._track_car.rotation.y = 0.0
+	tg._car_speed = 0.0
+	tg.player.touch_move = Vector2(0.0, -1.0) # up = gas
+	var up_start := tg._track_car.global_position
+	for _i in range(8):
+		tg._drive_car(0.1)
+	_check("touch joystick up moves car forward", up_start.distance_to(tg._track_car.global_position) > 0.5)
+	_check("touch joystick up gives positive speed", tg._car_speed > 1.0)
+
+	# Joystick down brakes then reverses.
+	tg._track_car.global_position = Vector3(0, 0.05, 10.0)
+	tg._car_yaw = 0.0
+	tg._track_car.rotation.y = 0.0
+	tg._car_speed = 8.0
+	tg.player.touch_move = Vector2(0.0, 1.0) # down = brake
+	tg._drive_car(0.2)
+	_check("touch joystick down brakes", tg._car_speed < 8.0)
+	# brake to stop then reverse
+	tg._car_speed = 0.0
+	var rev_start := tg._track_car.global_position
+	for _i in range(10):
+		tg._drive_car(0.1)
+	_check("touch joystick down reverses when stopped", tg._car_speed < -0.5)
+	_check("touch reverse moves car backward (+Z when yaw=0)", tg._track_car.global_position.z > rev_start.z + 0.1)
+
+	# Joystick left/right steers.
+	tg._track_car.global_position = Vector3(0, 0.05, 0)
+	tg._car_yaw = 0.0
+	tg._track_car.rotation.y = 0.0
+	tg._car_speed = 8.0
+	tg.player.touch_move = Vector2(-1.0, 0.0) # left
+	tg._drive_car(0.2)
+	_check("touch joystick left steers left (yaw increases)", tg._car_yaw > 0.01)
+	var yaw_after_left := tg._car_yaw
+	tg.player.touch_move = Vector2(1.0, 0.0) # right
+	tg._drive_car(0.2)
+	_check("touch joystick right steers right (yaw decreases)", tg._car_yaw < yaw_after_left)
+
+	# Exit via USE button path in touch mode.
+	tg.player.touch_move = Vector2.ZERO
+	tg._track_tick(0.1)
+	_check("touch exit prompt action is exit_car", tg._prompt_action == "exit_car")
+	tg._interact_pressed = true
+	if tg._interact_pressed:
+		tg._interact_pressed = false
+		tg._do_prompt_action()
+	await _await_frames(2)
+	_check("touch USE exits car", tg._driving == false)
+	_check("player visible after touch exit", tg.player.visible)
+
+	# Desktop keyboard driving still works with touch_mode off.
+	tg.touch_mode = false
+	tg.player.touch_move = Vector2.ZERO
+	tg._enter_car()
+	_check("desktop enter works with touch_mode off", tg._driving == true)
+	var desk_start := tg._track_car.global_position
+	tg._car_yaw = 0.0
+	tg._track_car.rotation.y = 0.0
+	tg._car_speed = 0.0
+	# simulate keyboard by calling drive path directly with no joystick: set speed manually
+	# and ensure desktop path does not consume touch_move
+	tg.player.touch_move = Vector2(0.0, -1.0) # would be gas on touch, should be ignored on desktop
+	tg._car_speed = 6.0
+	for _i in range(5):
+		tg._drive_car(0.1)
+	# with no keyboard pressed, desktop path applies friction; movement still happens from existing speed
+	_check("desktop drive path moves car (friction/coast) with touch_mode off", tg._track_car.global_position.distance_to(desk_start) > 0.1)
+	# ensure touch input did not act as accel: speed should have decayed (no keyboard accel)
+	_check("desktop ignores touch_move when touch_mode off (speed decayed)", tg._car_speed < 6.0)
+	tg._exit_car()
+
+	tg.queue_free()
+	await _await_frames(2)
+
 	# Driving stays off outside track (town).
 	GameSave.launch_level = Levels.TOWN_INDEX
 	GameSave.launch_run = {}
