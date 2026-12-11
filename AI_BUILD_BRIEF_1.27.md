@@ -271,3 +271,7 @@ A14) — the stage teaches its lesson in one wave and moves on.
 Difficulty ramp across the five stages comes from the mix, not wave
 count. Update any test that asserts the old wave counts; add a check
 that the five pre-roam stages each have exactly 1 wave.
+
+### P2. Heal rate is perfect — do not retune
+Jesse on 1.26.0: "Heal rate is perfect." `HEAL_HP_PER_SEC = 8.0`
+stays exactly as shipped. No tuning pass on heal in this build.
