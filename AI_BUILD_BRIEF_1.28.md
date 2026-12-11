@@ -38,7 +38,8 @@ leave a section half-done.
 - Start from latest `main` (v1.27.0, versionCode 32, plus Playto's
   staged-assets commit). Work on `main` directly, one build, push.
 - Bump `export_presets.cfg` to versionName **1.28.0**, versionCode
-  **33**, AND `_installed_apk_version_code()` in `main.gd` to 33.
+  **34** (33 went to the 1.27.1 menu-fix patch), AND
+  `_installed_apk_version_code()` in `main.gd` to 34.
   That constant was left at 30 through 1.26.1/1.27.0 and silently
   blocked the first real A/B update on Jesse's phone (Dec 11,
   2026). `update_system_test` now asserts they match — keep it
@@ -225,8 +226,8 @@ Alongside the 1.28.0 APK, produce a **core update pack** taking a
   account for pack size honestly. If the update pack would be
   nearly APK-sized, say so in the report with numbers; Playto
   decides whether it deploys.
-- Report the core manifest entry (name core, version 33, sha256,
-  bytes, min_apk_version 32) for Playto to deploy.
+- Report the core manifest entry (name core, version 34, sha256,
+  bytes, min_apk_version 33) for Playto to deploy.
 - Headless proof: mount the pack over the 1.27.0 resource set,
   force-reload via the manifest list, observe new behaviour.
   Report the evidence; if it does not work, BLOCKED with
@@ -246,7 +247,7 @@ Alongside the 1.28.0 APK, produce a **core update pack** taking a
   force-reload proof.
 
 ## Export + verify (you build AND export everything yourself)
-- Core APK **1.28.0 / versionCode 33**, exported with
+- Core APK **1.28.0 / versionCode 34**, exported with
   `tools/run_zcorpse_export.py` (read it first for env vars; clear
   /tmp scratch first; gate is 430MB — do not raise it). Verify
   with `aapt2 dump badging` if your host can run it; if it cannot,

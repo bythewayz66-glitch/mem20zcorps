@@ -11,7 +11,7 @@ const COL_GREEN_DIM := Color("7ac74f")
 const COL_TEXT := Color("e8f5d8")
 const COL_MUTED := Color("9db38a")
 const COL_GOLD := Color(1.0, 0.78, 0.15)
-const BASE_VERSION := "1.27.0"
+const BASE_VERSION := "1.27.1"
 
 var _continue_btn: Button
 var _roam_btn: Button
@@ -240,8 +240,8 @@ func _installed_apk_version_code() -> int:
 	# 1.26.1/1.27.0, so the min_apk gate silently blocked the first
 	# real A/B update on Jesse's phone (Dec 11, 2026).
 	# update_system_test asserts this matches export_presets.cfg.
-	# v1.27.0 = 32.
-	return 32
+	# v1.27.1 = 33.
+	return 33
 
 
 func _start_core_download() -> void:
