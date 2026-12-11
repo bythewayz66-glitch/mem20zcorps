@@ -241,6 +241,20 @@ ONE dynamic skill button:
 - The A14 superpower tutorials teach setting the active skill, with
   touch wording matching the dynamic button.
 
+### A17. Heal skill — built in from the very beginning
+Jesse (Dec 11, 2026): a built-in skill available from the very start
+of the game — **heal: holding it slowly heals the player.**
+- Unlocked from a new game; no tower/roof gate. It is the first skill
+  the player owns, so the A16 dynamic button is useful from level 1,
+  before fireball and glide exist.
+- Hold to heal: HP regenerates slowly while the button (or key) is
+  held, stops on release. Tune the rate so it does not trivialize
+  combat and document the HP/sec in the report.
+- Joins the A16 slot: label HEAL, hold behaviour, settable as the
+  active skill like the others. Desktop gets a direct hold key too
+  (H is the natural pick; document whatever you choose).
+- The A14 early tutorial teaches heal + setting the active skill.
+
 ---
 
 ## 1.26.b — Tower pack (pack version 2)
@@ -344,7 +358,8 @@ and the manifest entry (version 2). Load-verify headless as B4.
    station + store interiors enterable; random event levels work;
    early content remodelled; special currency placed with documented
    math; tutorials in; one dynamic skill button matching the active
-   skill (only one skill active at a time).
+   skill (only one skill active at a time); heal skill built in from
+   the start (hold to slowly heal).
 2. 1.26.b: OpenClaw animated with real fight AI; tutorial triggers fire
    once; tower pack rebuilt as v2 and load-verified.
 3. 1.26.c: track course coherent and drivable; track tutorial grants
