@@ -11,7 +11,7 @@ const COL_GREEN_DIM := Color("7ac74f")
 const COL_TEXT := Color("e8f5d8")
 const COL_MUTED := Color("9db38a")
 const COL_GOLD := Color(1.0, 0.78, 0.15)
-const BASE_VERSION := "1.26.0"
+const BASE_VERSION := "1.27.0"
 
 var _continue_btn: Button
 var _roam_btn: Button
@@ -54,11 +54,18 @@ func _ready() -> void:
 	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(glow)
+	# Scrollable: the menu outgrew phone screens and pushed CHECK FOR
+	# UPDATES off the bottom edge (Jesse's phone, Dec 11, 2026).
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
 	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 10)
-	add_child(vb)
+	scroll.add_child(vb)
 	var logo := _label("ZCORPSE", 110, COL_GREEN)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(logo)
