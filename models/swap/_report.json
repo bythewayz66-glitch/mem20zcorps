@@ -4684,5 +4684,38 @@
   "problems": [],
   "src": "models/swap_src/floor4-decor/collings-victorian-framed-painting.glb",
   "bytes": 2724368
+ },
+ "sanremo_70": {
+  "tris": 13629,
+  "src_size": [
+   4.19,
+   1.26,
+   1.71
+  ],
+  "src_min": [
+   -2.1,
+   -0.0,
+   -0.86
+  ],
+  "meshes": 26,
+  "nodes": 82,
+  "size": [
+   4.19,
+   1.26,
+   1.71
+  ],
+  "min": [
+   -2.09,
+   0.0,
+   -0.86
+  ],
+  "max": [
+   2.09,
+   1.26,
+   0.86
+  ],
+  "problems": [],
+  "src": "models/swap_src/browser-download-20261208T221445.601495596Z-3-sanremo_70_-_low_poly_model.glb",
+  "bytes": 7157400
  }
 }

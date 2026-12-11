@@ -105,6 +105,16 @@ func _init() -> void:
 		if not ResourceLoader.exists("res://models/swap/%s.glb" % String(sd["model"])):
 			standalone_ok = false
 	_check("standalone GLBs exist", standalone_ok)
+	# v1.20.0 swap pass: Sanremo '70 showpiece (static parked prop).
+	var sanremo_in_standalone := false
+	for s in TownSwap.STANDALONE:
+		var sd: Dictionary = s
+		if String(sd.get("model", "")) == "sanremo_70":
+			sanremo_in_standalone = true
+			_check("sanremo_70 kind is parked", String(sd.get("kind", "")) == "parked")
+			_check("sanremo_70 near Track Lot", (sd.get("pos", Vector3.ZERO) as Vector3).distance_to(TownReal.TRACK_POS) < 15.0)
+	_check("sanremo_70 in STANDALONE", sanremo_in_standalone)
+	_check("sanremo_70 in swap report", report.has("sanremo_70"))
 	_check("3 cop routes", TownSwap.COP_ROUTES.size() == 3)
 	# 2. Boot the town.
 	GameSave.launch_level = 5

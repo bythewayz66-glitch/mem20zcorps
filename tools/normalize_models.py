@@ -906,6 +906,8 @@ MANIFEST = [
     {"out": "monster_bone_warrior", "src": "*67-bone-warrior*", "scale": 1.0},
     # --- roof boss (v1.18.0) -------------------------------------------------
     {"out": "openclaw_robot", "src": "*53-low_poly_robot*", "scale": 1.0},
+    # --- swap pass (v1.20.0) -------------------------------------------------
+    {"out": "sanremo_70", "src": "*3-sanremo_70*", "scale": 1.0},
 ]
 
 

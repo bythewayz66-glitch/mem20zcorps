@@ -68,6 +68,7 @@ const STANDALONE := [
 	{"model": "track_bollard_cone", "kind": "ground", "pos": Vector3(118.0, 0, 68.0), "rot": 0.0000, "w": 0.30, "d": 0.30, "h": 0.50},
 	{"model": "track_flag_post", "kind": "ground", "pos": Vector3(100.0, 0, 54.0), "rot": 0.0000, "w": 0.30, "d": 0.30, "h": 2.00},
 	{"model": "track_flag_post", "kind": "ground", "pos": Vector3(120.0, 0, 54.0), "rot": 0.0000, "w": 0.30, "d": 0.30, "h": 2.00},
+	{"model": "sanremo_70", "kind": "parked", "pos": Vector3(108.0, 0, 62.0), "rot": 0.0000, "w": 4.19, "d": 1.71, "h": 1.26}, # Sanremo '70 showpiece (v1.20.0, static parked prop, no driving)
 	{"model": "post_office_gary", "kind": "ground", "pos": Vector3(65.0, 0, 35.0), "rot": 0.0000, "w": 16.00, "d": 10.00, "h": 5.76},
 	{"model": "train_diesel", "kind": "ground", "pos": Vector3(-19.0, 0, -55.0), "rot": 2.9322, "w": 5.38, "d": 10.37, "h": 5.43},
 	{"model": "train_freight", "kind": "ground", "pos": Vector3(-21.0, 0, -45.0), "rot": 2.9322, "w": 5.38, "d": 10.37, "h": 5.30},

@@ -72,6 +72,21 @@ func _init() -> void:
 			has_car_piece = true
 	_check("no car-containing track pieces placed on lot (86/87 excluded)", not has_car_piece)
 
+	# v1.20.0 Sanremo '70 showpiece: parked static prop at Track Lot.
+	var sanremo_found := false
+	var sanremo_pos := Vector3.ZERO
+	var sanremo_kind := ""
+	for e in TownSwap.STANDALONE:
+		var d: Dictionary = e
+		if String(d.get("model", "")) == "sanremo_70":
+			sanremo_found = true
+			sanremo_pos = d.get("pos", Vector3.ZERO)
+			sanremo_kind = String(d.get("kind", ""))
+	_check("sanremo_70 showpiece exists in standalone placements", sanremo_found)
+	_check("sanremo_70 is at Track Lot (108,0,62)", sanremo_pos.is_equal_approx(Vector3(108.0, 0, 62.0)))
+	_check("sanremo_70 is parked prop kind", sanremo_kind == "parked")
+	_check("sanremo_70 GLB exists", FileAccess.file_exists("res://models/swap/sanremo_70.glb"))
+
 	# Track models exist on disk (representative + course pieces used).
 	var models := [
 		"res://models/swap/track_checkpoint_arch.glb",
