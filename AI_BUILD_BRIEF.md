@@ -153,15 +153,16 @@ handoff report**.
   `/usr/local/bin/godot4` (4.7.2.stable.official) is acceptable — same version.
 - Headless test, per suite:
   `timeout 180 <godot> --headless --path <your checkout> --script res://tests/<name>_test.gd`
-- Export APK: **Playto does the export, not you.** She has the Godot
-  export templates and the Android SDK on her machine. Do NOT download
-  templates, do NOT run the export, do NOT fake an APK. After your code
-  and tests pass, write your handoff report, note the export as BLOCKED
-  (Playto exports), and stop — she verifies the APK herself with `aapt2`
-  (versionCode, versionName, size) before anyone is told the build is done.
-  (The export script `tools/run_zcorpse_export.py` is Playto's; it checks
-  for the templates first and fails with download instructions if they are
-  missing — that path is for her machine, not yours.)
+- Export APK: **you build AND export the APK yourself** (Jesse's direction,
+  Dec 10, 2026). Reassemble the export templates from the repo's
+  `export-templates/` (split 50MB pieces — follow `export-templates/README.md`,
+  then `sha256sum -c SHA256SUMS.txt`) into your Godot export-templates dir,
+  run the export with `tools/run_zcorpse_export.py` (read it first for its env
+  vars: `GODOT_BIN`, `JAVA_HOME`, `ANDROID_SDK_ROOT`, `ZCORPSE_OUT_APK`), and
+  verify the APK yourself with `aapt2 dump badging` (versionCode, versionName,
+  byte size). Playto independently re-verifies the APK after you push — only her
+  verification counts as done — but you do not wait on her to export.
+  Do NOT fake an APK.
 - Existing suites to keep green (18 suites, 784 checks at v1.19.0, 0 failed):
   ambient, boss, fence, floor2, floor3, floor4, floor5, gun, realmap, roam,
   roof, shack_car, swap, tire, token, tower, track, zombie — plus your
@@ -172,8 +173,8 @@ handoff report**.
 1. Code + normalised models are in the repo; `models/swap/_report.json` updated.
 2. Its extended test suites exist and **every suite runs headless with 0 failed**
    (old suites included — no regressions).
-3. Version bumped (`export_presets.cfg`); APK exported and `aapt2`-verified
-   by Playto (you do not export — see Section 3).
+3. Version bumped (`export_presets.cfg`); APK exported by you and `aapt2`-verified
+   (versionCode, versionName, byte size); Playto re-verifies after you push.
 4. Committed and pushed to `origin/main`.
 5. Handoff report written and pushed (Section 4).
 
