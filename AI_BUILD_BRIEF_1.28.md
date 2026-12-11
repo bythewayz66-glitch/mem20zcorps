@@ -201,6 +201,15 @@ invent none, edit none; a line that cannot ship as written gets
 reported, not rewritten. Regression check: every Batch 2 id has a
 live trigger; lines match the approved file.
 
+### Update UX fix (Jesse's phone, Dec 11, 2026)
+The A/B updater reports only via a small status label under the
+CHECK FOR UPDATES button — Jesse got no visible notification and
+reasonably concluded no update was offered. Fix: a clear banner
+on the title screen when an update is available/downloading/ready
+to apply (not just the small label), and bump `BASE_VERSION` in
+`main.gd` with every release (it still read "1.26.0" in 1.27.0).
+Regression check: BASE_VERSION matches export_presets versionName.
+
 ### A15. Later — NOT in 1.28
 Planes, tanks, helicopters stay later. Do not build them.
 
