@@ -253,3 +253,21 @@ update pack** that takes a 1.26.0 install to 1.27.0 in-game.
 - When done, tell Jesse only: "Build pushed — tell Playto to verify."
   If blocked: "Build blocked — the report is in the repo, tell Playto
   to look."
+
+---
+
+## Playtest amendment (Jesse on v1.26.0, Dec 11, 2026)
+
+Findings land here as Jesse plays. The build starts when Playto
+confirms this section is complete.
+
+### P1. First five stages: one wave each
+Jesse: "the first 5 stages before free roam need to be 1 wave each,
+it takes too long to get to the real game." Today levels 1–5 run
+5/6/6/8/10 waves (35 total) before town free roam unlocks. Change
+`target_waves` for the five wave levels in `levels.gd` to 1 each.
+Keep each stage's identity (layout, zombie mix, tutorial beats from
+A14) — the stage teaches its lesson in one wave and moves on.
+Difficulty ramp across the five stages comes from the mix, not wave
+count. Update any test that asserts the old wave counts; add a check
+that the five pre-roam stages each have exactly 1 wave.
