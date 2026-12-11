@@ -84,6 +84,7 @@ var _prompt_action := ""
 
 # Drivable car (v1.21.0, track only)
 var _track_car: CharacterBody3D = null
+var _town_car_node: CharacterBody3D = null
 var _driving := false
 var _car_speed := 0.0
 # Content pack state (v1.25.0)
@@ -207,6 +208,7 @@ func _ready() -> void:
 	AudioGen.start_ambient(self)
 	# Fetch pack manifest on launch (non-blocking). Needed for update checks.
 	call_deferred("_fetch_pack_manifest")
+	_maybe_show_level_tutorial()
 	if String(level["layout"]) == "town":
 		# Free roam: no waves, no breather, no autosaved run. The town is
 		# open from the first minute; zombies trickle in and Noise governs
@@ -1794,6 +1796,29 @@ func _seg_dist(p: Vector3, a: Vector3, b: Vector3) -> float:
 
 # The street the player is standing on (v2.0.0), for the label under
 # the minimap. East/West Main read as plain Main Street.
+func _nearest_town_car_pos(max_dist: float) -> Vector3:
+	if player == null:
+		return Vector3.INF
+	var best := Vector3.INF
+	var best_d := max_dist
+	# parked cars
+	for pc in TownReal.PARKED_CARS:
+		var p: Vector3 = (pc as Dictionary)["pos"]
+		var d := player.global_position.distance_to(p)
+		if d < best_d:
+			best_d = d
+			best = p
+	# traffic cars
+	for v in _traffic:
+		if not is_instance_valid(v):
+			continue
+		var d2 := player.global_position.distance_to((v as Node3D).global_position)
+		if d2 < best_d:
+			best_d = d2
+			best = (v as Node3D).global_position
+	return best
+
+
 func current_street() -> String:
 	var best := ""
 	var best_d := 12.0
@@ -2438,6 +2463,13 @@ func _level_complete() -> void:
 # ---------------------------------------------------------------- free roam (v1.7.0)
 
 func _roam_tick(delta: float) -> void:
+	# A9: town driving mode.
+	if _driving:
+		_drive_car(delta)
+		_show_prompt("EXIT CAR  [E]", "exit_car")
+		# noise from driving
+		_noise = minf(100.0, _noise + 8.0 * delta)
+		return
 	# Noise decays; kills feed it (see _on_zombie_died).
 	_noise = maxf(0.0, _noise - 1.5 * delta)
 	# Roam zombies trickle in around the player; high Noise draws more.
@@ -2487,6 +2519,16 @@ func _roam_tick(delta: float) -> void:
 		_show_prompt("RACE TRACK — ENTER  [E]  (DRIVE THE SANREMO)", "enter_track")
 	elif _prompt_action == "enter_track":
 		_hide_prompt()
+	# A9/C2: town carjacking/driving gated behind car skill from track tutorial.
+	if not _driving:
+		var car_near := _nearest_town_car_pos(3.5)
+		if car_near != Vector3.INF:
+			if bool(save_data.get("car_skill", false)):
+				_show_prompt("DRIVE CAR  [E]  (carjacking unlocked)", "enter_town_car")
+			else:
+				_show_prompt("CAR LOCKED — Complete Race Track tutorial to unlock driving/carjacking", "")
+		elif _prompt_action == "enter_town_car":
+			_hide_prompt()
 
 
 # ---------------------------------------------------------------- tower side quest (v1.11.0)
@@ -2645,8 +2687,52 @@ func _build_track_car(pos: Vector3) -> void:
 	_driving = false
 
 
+func _enter_town_car() -> void:
+	if state != "roam" or _driving or player == null:
+		return
+	if not bool(save_data.get("car_skill", false)):
+		_show_banner("CAR LOCKED — Complete Race Track tutorial to unlock driving/carjacking")
+		return
+	var pos := _nearest_town_car_pos(3.5)
+	if pos == Vector3.INF:
+		return
+	# Spawn or reuse a drivable town car.
+	if _town_car_node == null or not is_instance_valid(_town_car_node):
+		_town_car_node = _spawn_drivable_car(pos + Vector3(0, 0.05, 0), "TownCar")
+	else:
+		# move to nearest car position if far
+		if _town_car_node.global_position.distance_to(pos) > 6.0:
+			_town_car_node.global_position = pos + Vector3(0, 0.05, 0)
+	_track_car = _town_car_node
+	_enter_car()
+
+
+func _spawn_drivable_car(pos: Vector3, nm: String) -> CharacterBody3D:
+	var car := CharacterBody3D.new()
+	car.name = nm
+	car.position = pos
+	car.rotation.y = 0.0
+	add_child(car)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.9, 1.2, 4.3)
+	col.shape = shape
+	col.position = Vector3(0, 0.6, 0)
+	car.add_child(col)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	car.add_child(visual)
+	var glb := _kilnz_instance("res://models/swap/sanremo_70.glb", visual, Vector3.ZERO)
+	if glb != null:
+		glb.name = "Sanremo"
+		glb.rotation.y = PI / 2.0
+	return car
+
 func _enter_car() -> void:
-	if state != "track" or _driving or _track_car == null or player == null:
+	if (state != "track" and state != "roam") or _driving or _track_car == null or player == null:
+		return
+	if state == "roam" and not bool(save_data.get("car_skill", false)):
+		_show_banner("CAR LOCKED — Complete Race Track tutorial")
 		return
 	_driving = true
 	_car_speed = 0.0
@@ -2676,6 +2762,11 @@ func _exit_car() -> void:
 	if _track_car != null:
 		exit_pos = _track_car.global_position + _track_car.global_transform.basis.x * 2.5
 		exit_pos.y = 0.2
+		# in town, keep the car where it was left (carjacked car stays)
+		if state == "roam" and _town_car_node != null and _track_car == _town_car_node:
+			pass
+		elif state == "roam" and _track_car != null:
+			pass
 	player.global_position = exit_pos
 	player.velocity = Vector3.ZERO
 	player.collision_layer = 1
@@ -2900,8 +2991,8 @@ func _roof_tick(_delta: float) -> void:
 
 
 func _build_track_course() -> void:
-	# Drivable course (v1.16.0 base, v1.21.0 drivable car): own larger space.
-	# Car is drivable on this course only (arcade handling). No town driving.
+	# Drivable course (v1.16.0 base, v1.21.0 drivable car, v1.26.0 C1/C2):
+	# coherent rectangular loop course + track tutorial grants car skill.
 	var h := arena_half
 	var ground_mat := _mat(Color(0.16, 0.18, 0.14))
 	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), ground_mat, false)
@@ -2913,46 +3004,70 @@ func _build_track_course() -> void:
 	_box(self, Vector3(0.4, 2.0, h * 2), Vector3(h, 1.0, 0), wall_mat, true)
 
 	var sign := Label3D.new()
-	sign.text = "RACE TRACK\nDRIVE THE SANREMO"
-	sign.font_size = 96
+	sign.text = "RACE TRACK\nDRIVE THE SANREMO\n(TUTORIAL: DRIVE ONE LAP)"
+	sign.font_size = 80
 	sign.pixel_size = 0.01
 	sign.position = Vector3(0, 4.0, -10)
 	sign.modulate = Color(1.0, 0.85, 0.2)
 	add_child(sign)
 
-	# Simple course layout from track kit pieces.
+	# C1: coherent loop. Straight north-south legs on east/west, curves at corners.
 	var start_finish := _kilnz_instance("res://models/swap/track_start_finish.glb", self, Vector3(0, 0, 20))
 	if start_finish != null:
 		start_finish.name = "TrackStartFinish"
-	var straight1 := _kilnz_instance("res://models/swap/track_straight.glb", self, Vector3(0, 0, -4))
-	if straight1 != null:
-		straight1.name = "TrackStraight"
-	var straight2 := _kilnz_instance("res://models/swap/track_straight.glb", self, Vector3(0, 0, -28))
-	if straight2 != null:
-		straight2.name = "TrackStraight2"
-	var curve1 := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(24, 0, -40))
-	if curve1 != null:
-		curve1.name = "TrackCurve"
-		curve1.rotation.y = PI / 2.0
-	var curve2 := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(24, 0, 32))
-	if curve2 != null:
-		curve2.name = "TrackCurve2"
-		curve2.rotation.y = PI
-	var chicane := _kilnz_instance("res://models/swap/track_chicane.glb", self, Vector3(-24, 0, 0))
-	if chicane != null:
-		chicane.name = "TrackChicane"
-	var bridge := _kilnz_instance("res://models/swap/track_bridge.glb", self, Vector3(-24, 0, -28))
-	if bridge != null:
-		bridge.name = "TrackBridge"
-	var slope := _kilnz_instance("res://models/swap/track_slope.glb", self, Vector3(-24, 0, 28))
-	if slope != null:
-		slope.name = "TrackSlope"
-	var arch := _kilnz_instance("res://models/swap/track_checkpoint_arch.glb", self, Vector3(0, 0, 8))
-	if arch != null:
-		arch.name = "TrackCheckpointArch"
 	var gantry := _kilnz_instance("res://models/swap/track_gokart_gantry.glb", self, Vector3(0, 0, 20))
 	if gantry != null:
 		gantry.name = "TrackGantry"
+	var arch := _kilnz_instance("res://models/swap/track_checkpoint_arch.glb", self, Vector3(0, 0, 8))
+	if arch != null:
+		arch.name = "TrackCheckpointArch"
+	# East straight leg (northbound)
+	for i in range(2):
+		var z := 4.0 - 24.0 * i
+		var e := _kilnz_instance("res://models/swap/track_straight.glb", self, Vector3(20, 0, z))
+		if e != null:
+			e.name = "TrackEast%d" % i if i > 0 else "TrackStraight"
+			e.rotation.y = PI / 2.0
+	# West straight leg (southbound)
+	for i in range(2):
+		var z := 4.0 - 24.0 * i
+		var w := _kilnz_instance("res://models/swap/track_straight.glb", self, Vector3(-20, 0, z))
+		if w != null:
+			w.name = "TrackWest%d" % i
+			w.rotation.y = PI / 2.0
+	# North connectors
+	var n_curve_e := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(20, 0, -36))
+	if n_curve_e != null:
+		n_curve_e.name = "TrackCurve"
+		n_curve_e.rotation.y = PI / 2.0
+	var n_curve_w := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(-20, 0, -36))
+	if n_curve_w != null:
+		n_curve_w.name = "TrackNorthCurveW"
+		n_curve_w.rotation.y = 0.0
+	var n_mid := _kilnz_instance("res://models/swap/track_straight.glb", self, Vector3(0, 0, -36))
+	if n_mid != null:
+		n_mid.name = "TrackNorthMid"
+	# South connectors
+	var s_curve_e := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(20, 0, 28))
+	if s_curve_e != null:
+		s_curve_e.name = "TrackSouthCurveE"
+		s_curve_e.rotation.y = PI
+	var s_curve_w := _kilnz_instance("res://models/swap/track_curve.glb", self, Vector3(-20, 0, 28))
+	if s_curve_w != null:
+		s_curve_w.name = "TrackSouthCurveW"
+		s_curve_w.rotation.y = -PI / 2.0
+	# Center features on the infield / middle
+	var bridge := _kilnz_instance("res://models/swap/track_bridge.glb", self, Vector3(0, 0, -20))
+	if bridge != null:
+		bridge.name = "TrackBridge"
+	var slope := _kilnz_instance("res://models/swap/track_slope.glb", self, Vector3(0, 0, -4))
+	if slope != null:
+		slope.name = "TrackSlope"
+	var chicane := _kilnz_instance("res://models/swap/track_chicane.glb", self, Vector3(-20, 0, -8))
+	if chicane != null:
+		chicane.name = "TrackChicane"
+		chicane.rotation.y = PI / 2.0
+	# Props
 	var tyre1 := _kilnz_instance("res://models/swap/track_tyre_stack.glb", self, Vector3(3.5, 0, 20))
 	if tyre1 != null:
 		tyre1.name = "TrackTyreStack"
@@ -2976,7 +3091,7 @@ func _build_track_course() -> void:
 	# Lights
 	for lp in [Vector3(-20, 6, -20), Vector3(20, 6, -20), Vector3(-20, 6, 20), Vector3(20, 6, 20), Vector3(0, 6, 0)]:
 		_porch_lights.append(_light(self, lp, Color(1.0, 0.95, 0.85), 2.0, 30.0))
-	# Simple collision for placed track props (walls already collide).
+	# Simple collision for placed track props.
 	for pc in [
 		{"pos": Vector3(0, 0, 8), "size": Vector3(3.0, 2.0, 1.0)},
 		{"pos": Vector3(0, 0, 20), "size": Vector3(2.0, 2.5, 1.2)},
@@ -2990,9 +3105,33 @@ func _build_track_course() -> void:
 		var psz: Vector3 = pd["size"]
 		var pcol := _box(self, psz, ppos + Vector3(0, psz.y / 2.0, 0), _mat(Color(0.2, 0.2, 0.2)), true)
 		pcol.mesh = null
-	# Drivable Sanremo (v1.21.0) — track course only.
-	_build_track_car(Vector3(3.0, 0.0, 24.0))
+	# exit marker
+	var exit_sign := Label3D.new()
+	exit_sign.text = "EXIT TRACK  [E]"
+	exit_sign.font_size = 72
+	exit_sign.pixel_size = 0.01
+	exit_sign.position = Vector3(0, 2.2, 28)
+	exit_sign.modulate = Color(0.6, 1.0, 0.8)
+	add_child(exit_sign)
+	var exit_marker := Node3D.new()
+	exit_marker.name = "TrackExit"
+	exit_marker.position = Vector3(0, 0, 28)
+	add_child(exit_marker)
 
+	# C2: entering the track tutorial grants car skill permanently.
+	if not bool(save_data.get("car_skill", false)):
+		save_data["car_skill"] = true
+		var seen := save_data.get("tutorials_seen", []) as Array
+		if not ("car_skill" in seen):
+			seen.append("car_skill")
+			save_data["tutorials_seen"] = seen
+		GameSave.write_save(save_data)
+		_show_banner("CAR SKILL LEARNED! Town driving/carjacking unlocked.")
+	else:
+		GameSave.write_save(save_data)
+
+	# Drivable Sanremo (track course).
+	_build_track_car(Vector3(3.0, 0.0, 24.0))
 
 func _fade_out_and_change_scene() -> void:
 	_fade_to(1.0, 0.4)
@@ -3038,6 +3177,8 @@ func _do_prompt_action() -> void:
 			_exit_track()
 		"enter_car":
 			_enter_car()
+		"enter_town_car":
+			_enter_town_car()
 		"exit_car":
 			_exit_car()
 		"enter_roof":
@@ -3134,6 +3275,46 @@ func _cycle_active_skill() -> void:
 	var next_idx := (idx + 1) % skills.size()
 	set_active_skill(str(skills[next_idx]))
 
+
+func _maybe_show_level_tutorial() -> void:
+	var seen := save_data.get("tutorials_seen", []) as Array
+	var key := "level_%d" % level_index
+	if key in seen:
+		return
+	var msg := ""
+	match level_index:
+		0:
+			msg = "TUTORIAL: Move WASD/stick. FIRE shoots. Hold H/SKILL to HEAL. SET SKILL picks active skill."
+		1:
+			msg = "TUTORIAL: Reload with R/RELOAD. Watch your ammo."
+		2:
+			msg = "TUTORIAL: Use cover. Pick up tokens after kills."
+		3:
+			msg = "TUTORIAL: Stronger zombies ahead. Keep moving."
+		4:
+			msg = "TUTORIAL: Clear the road. After this, free roam unlocks."
+		_:
+			if String(level.get("layout","")) == "tower":
+				key = "tower_intro"
+				if key in seen:
+					return
+				msg = "TUTORIAL: Clear the floor, then use the next-floor door."
+			elif String(level.get("layout","")) == "track":
+				key = "track_intro"
+				if key in seen:
+					return
+				msg = "TUTORIAL: Drive the Sanremo. WASD/stick to drive, E/USE to exit."
+			elif String(level.get("layout","")) == "town":
+				key = "town_intro"
+				if key in seen:
+					return
+				msg = "TUTORIAL: Explore La Jara. Use E/USE on doors/cars. Hold H to heal."
+			else:
+				return
+	seen.append(key)
+	save_data["tutorials_seen"] = seen
+	GameSave.write_save(save_data)
+	_show_banner(msg)
 
 func _maybe_show_power_tutorial(id: String) -> void:
 	# B2/A14: fire once on first unlock.

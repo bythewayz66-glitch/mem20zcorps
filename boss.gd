@@ -53,6 +53,14 @@ var _rng := RandomNumberGenerator.new()
 
 var _mesh: MeshInstance3D = null
 
+# OpenClaw B1 (v1.26.0): telegraphed attacks + 2 phases.
+var _phase := 1
+var _charge_t := 0.0
+var _windup_t := 0.0
+var _recover_t := 0.0
+var _charge_dir := Vector3.ZERO
+var _circle_dir := 1.0
+
 
 static func is_boss_wave(wave: int, layout: String) -> bool:
 	return layout == "yard" and wave >= 5 and wave % 5 == 0
@@ -127,6 +135,12 @@ func setup_openclaw() -> void:
 	damage = TowerData.OPENCLAW_DAMAGE
 	score_value = TowerData.OPENCLAW_SCORE
 	token_drop = TowerData.OPENCLAW_TOKENS
+	_phase = 1
+	_charge_t = 0.0
+	_windup_t = 0.0
+	_recover_t = 0.0
+	_charge_dir = Vector3.ZERO
+	_circle_dir = 1.0 if _rng.randf() > 0.5 else -1.0
 	# Always ensure the OpenClaw model is loaded (ready() may have built default).
 	_build_model()
 
@@ -196,6 +210,10 @@ func _process(delta: float) -> void:
 	if state == "attack_fence":
 		_attack_fence(delta)
 		return
+	# B1: OpenClaw gets telegraphed attacks and 2 phases.
+	if kind == "openclaw":
+		_tick_openclaw(delta, player, to_player, dist)
+		return
 	# Heavy reach: Gorethax swings from further out than a zombie.
 	if dist < 2.4 and game.player_alive():
 		if _attack_cd <= 0.0:
@@ -228,6 +246,109 @@ func _process(delta: float) -> void:
 	rotation.z += sin(_walk_phase * 0.7) * 0.06
 	rotation.x += sin(_walk_phase * 0.5) * 0.03
 
+
+func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: float) -> void:
+	# Phase 2 at 50% HP: faster, more aggressive.
+	var phase2 := hp <= max_hp * 0.5
+	if phase2 and _phase == 1:
+		_phase = 2
+		speed = TowerData.OPENCLAW_SPEED * 1.25
+		damage = TowerData.OPENCLAW_DAMAGE * 1.1
+		_show_phase_banner()
+	var phase_speed_mul := 1.35 if _phase >= 2 else 1.0
+
+	# Recover after charge
+	if _recover_t > 0.0:
+		_recover_t -= delta
+		_walk_phase += delta * 2.0
+		position.y = 0.04 * absf(sin(_walk_phase))
+		rotation.x = lerpf(rotation.x, 0.0, delta * 4.0)
+		rotation.z = sin(_walk_phase * 0.8) * 0.05
+		return
+
+	# Windup telegraph before charge
+	if _windup_t > 0.0:
+		_windup_t -= delta
+		_walk_phase += delta * 10.0
+		# Telegraph: shake/crouch and face player
+		if dist > 0.01:
+			var dir := to_player.normalized()
+			rotation.y = atan2(dir.x, dir.z)
+		position.y = -0.08 + 0.03 * absf(sin(_walk_phase * 2.0))
+		rotation.z = sin(_walk_phase * 2.0) * 0.12
+		rotation.x = -0.15 + sin(_walk_phase) * 0.05
+		if _windup_t <= 0.0:
+			# Start charge
+			_charge_t = 0.45 if _phase == 1 else 0.55
+			_charge_dir = to_player.normalized() if dist > 0.01 else Vector3(0, 0, 1)
+		return
+
+	# Charge attack
+	if _charge_t > 0.0:
+		_charge_t -= delta
+		var charge_speed := speed * (3.2 if _phase >= 2 else 2.6)
+		var next := global_position + _charge_dir * charge_speed * delta
+		# keep on roof arena bounds
+		next.x = clampf(next.x, -18.0, 18.0)
+		next.z = clampf(next.z, -18.0, 18.0)
+		global_position = next
+		rotation.y = atan2(_charge_dir.x, _charge_dir.z)
+		_walk_phase += delta * 12.0
+		position.y = 0.05 * absf(sin(_walk_phase))
+		rotation.x = 0.25
+		rotation.z = sin(_walk_phase) * 0.08
+		# Hit player during charge
+		if dist < 2.2 and game.player_alive() and _attack_cd <= 0.0:
+			_attack_cd = 0.8
+			_lunge_t = 0.25
+			game.player.take_damage(damage)
+			AudioGen.play_hit(game)
+		if _charge_t <= 0.0:
+			_recover_t = 0.7 if _phase == 1 else 0.45
+			_attack_cd = maxf(_attack_cd, 0.6)
+		return
+
+	# Normal movement: circle/pressure player, then occasional telegraphed charge.
+	if dist < 2.2 and game.player_alive():
+		if _attack_cd <= 0.0:
+			_attack_cd = 0.9 if _phase == 1 else 0.65
+			_lunge_t = 0.3
+			game.player.take_damage(damage)
+			AudioGen.play_hit(game)
+		return
+
+	# Decide to start a telegraphed charge.
+	if _attack_cd <= 0.0 and dist > 4.0 and dist < 18.0:
+		_windup_t = 0.75 if _phase == 1 else 0.5
+		_attack_cd = 2.2 if _phase == 1 else 1.4
+		return
+
+	# Circle/approach movement
+	var dir := to_player.normalized() if dist > 0.01 else Vector3.FORWARD
+	var side := Vector3(-dir.z, 0, dir.x) * _circle_dir
+	var move_dir := (dir * 0.8 + side * 0.6).normalized()
+	if dist < 4.5:
+		move_dir = (side * 0.9 - dir * 0.2).normalized()
+	elif dist > 10.0:
+		move_dir = dir
+	var step := move_dir * speed * phase_speed_mul * delta
+	var next := global_position + step
+	next.x = clampf(next.x, -18.0, 18.0)
+	next.z = clampf(next.z, -18.0, 18.0)
+	global_position = next
+	rotation.y = atan2(dir.x, dir.z)
+	_walk_phase += delta * speed * 2.4 * phase_speed_mul
+	position.y = 0.06 * absf(sin(_walk_phase))
+	rotation.z += sin(_walk_phase * 0.8) * 0.08
+	rotation.x += sin(_walk_phase * 0.5) * 0.04
+	# occasional direction flip
+	if _rng.randf() < delta * 0.15:
+		_circle_dir *= -1.0
+
+
+func _show_phase_banner() -> void:
+	if game != null and is_instance_valid(game) and game.has_method("_show_banner"):
+		game._show_banner("OPENCLAW PHASE 2 — IT'S ANGRY!")
 
 func _attack_fence(delta: float) -> void:
 	if _target_segment < 0 or not game.fence_segment_alive(_target_segment):
