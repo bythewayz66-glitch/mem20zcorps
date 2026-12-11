@@ -227,17 +227,23 @@ documented total).
 Planes, tanks, helicopters are on Jesse's list as "later". Do not build
 them in this release. Listed here so they are not lost.
 
-### A16. One dynamic skill button (active skill only)
+### A16. One dynamic skill button (active skill only) + glide separate
 Jesse's design rule (Dec 11, 2026): **only one skill is active at a
 time**, and the touch button must match whichever skill is set active.
-v1.25.1 shipped separate FIREBALL and GLIDE buttons — replace them with
-ONE dynamic skill button:
-- The player sets the active skill (selection UI in the HUD — tap to
-  cycle or pick; locked skills show locked and cannot be set active).
-- The button's label and behaviour match the active skill: FIREBALL =
-  tap to cast; GLIDE = hold while falling. Future powers join the same
-  slot and the same rule.
-- Keyboard F/G still trigger their powers directly on desktop.
+**Glide is the exception: it gets its own separate button** — it is a
+falling/traversal power needed instantly mid-fall, not a skill you set
+active. v1.25.1 shipped separate FIREBALL and GLIDE buttons — change to:
+- ONE dynamic skill button for the active skill (heal A17, fireball,
+  future powers). The player sets the active skill (selection UI in
+  the HUD — tap to cycle or pick; locked skills show locked and cannot
+  be set active).
+- The dynamic button's label and behaviour match the active skill:
+  FIREBALL = tap to cast; HEAL = hold to heal. Future powers join the
+  same slot and the same rule.
+- **GLIDE keeps its own dedicated hold button** (as shipped in
+  1.25.1), always present in touch mode once unlocked, outside the
+  active-skill system.
+- Keyboard F/G/H still trigger their powers directly on desktop.
 - The A14 superpower tutorials teach setting the active skill, with
   touch wording matching the dynamic button.
 
@@ -358,8 +364,8 @@ and the manifest entry (version 2). Load-verify headless as B4.
    station + store interiors enterable; random event levels work;
    early content remodelled; special currency placed with documented
    math; tutorials in; one dynamic skill button matching the active
-   skill (only one skill active at a time); heal skill built in from
-   the start (hold to slowly heal).
+   skill (only one skill active at a time, glide on its own separate
+   button); heal skill built in from the start (hold to slowly heal).
 2. 1.26.b: OpenClaw animated with real fight AI; tutorial triggers fire
    once; tower pack rebuilt as v2 and load-verified.
 3. 1.26.c: track course coherent and drivable; track tutorial grants
