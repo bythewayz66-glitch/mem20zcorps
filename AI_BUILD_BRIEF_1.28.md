@@ -176,6 +176,19 @@ it.
 Regression check: rotation covers all 12 spots + 6 segments,
 lines match the approved file.
 
+### Dialogue Batch 2 wiring
+Jesse approved Dialogue Batch 2 as written Dec 11, 2026 (52 lines
+at `docs/dialogue/batch-2.md`: event briefings, tower floor entry,
+hiders, PA recordings, OpenClaw taunts, Playto greetings,
+shopkeeper, track host). Wire them **verbatim** at their stated
+triggers, under the placement-map pacing rules in
+`docs/dialogue/dialogue-team-seats.md` (barks never interrupt
+combat audio; radio never interrupts barks; no repeat within 60 s;
+story lines fire once per save). Only Jesse approves lines —
+invent none, edit none; a line that cannot ship as written gets
+reported, not rewritten. Regression check: every Batch 2 id has a
+live trigger; lines match the approved file.
+
 ### A15. Later — NOT in 1.28
 Planes, tanks, helicopters stay later. Do not build them.
 

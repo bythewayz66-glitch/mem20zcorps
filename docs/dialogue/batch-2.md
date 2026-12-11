@@ -1,4 +1,6 @@
-# Batch 2 — dialogue for ZCorpse (DRAFT, awaiting Jesse's approval)
+# Batch 2 — dialogue for ZCorpse
+
+Status: APPROVED by Jesse Dec 11, 2026 as written (52 lines).
 
 Drafted Dec 11, 2026 under the approved story bible + placement
 map. Defaults used where Jesse hasn't ruled: NPCs know Playto by
