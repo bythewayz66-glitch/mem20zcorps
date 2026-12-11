@@ -83,6 +83,18 @@ var _prompt_action := ""
 var _track_car: CharacterBody3D = null
 var _driving := false
 var _car_speed := 0.0
+# Content pack state (v1.25.0)
+var _pack_manifest: Dictionary = {}
+var _pack_manifest_loaded := false
+var _pack_manifest_error := ""
+var _pack_download_http: HTTPRequest = null
+var _pack_download_name := ""
+var _pack_download_entry: Dictionary = {}
+var _pack_pending_action := ""
+var _pack_downloading := false
+var _pack_download_bytes := 0
+var _pack_status_label: Label = null
+var _pack_cancel_btn: Button = null
 var _car_yaw := 0.0
 const CAR_MAX_SPEED := 18.0
 const CAR_ACCEL := 10.0
@@ -183,7 +195,10 @@ func _ready() -> void:
 	_build_arena()
 	_build_player()
 	_build_hud()
+	_init_pack_ui()
 	AudioGen.start_ambient(self)
+	# Fetch pack manifest on launch (non-blocking). Needed for update checks.
+	call_deferred("_fetch_pack_manifest")
 	if String(level["layout"]) == "town":
 		# Free roam: no waves, no breather, no autosaved run. The town is
 		# open from the first minute; zombies trickle in and Noise governs
@@ -2485,20 +2500,7 @@ func _tower_floor_cleared() -> void:
 func _enter_tower() -> void:
 	if state != "roam":
 		return
-	var floor := TowerData.next_enterable_floor(int(save_data.get("tower_floor", 0)))
-	match floor:
-		5:
-			GameSave.launch_level = Levels.TOWER_F5_INDEX
-		4:
-			GameSave.launch_level = Levels.TOWER_F4_INDEX
-		3:
-			GameSave.launch_level = Levels.TOWER_F3_INDEX
-		2:
-			GameSave.launch_level = Levels.TOWER_F2_INDEX
-		_:
-			GameSave.launch_level = Levels.TOWER_F1_INDEX
-	GameSave.launch_run = {}
-	_fade_out_and_change_scene()
+	_request_pack_and_enter(PackManager.PACK_TOWER, "enter_tower")
 
 
 func _exit_tower() -> void:
@@ -2538,9 +2540,7 @@ func _roof_jump_off() -> void:
 func _enter_track() -> void:
 	if state != "roam":
 		return
-	GameSave.launch_level = Levels.TRACK_INDEX
-	GameSave.launch_run = {}
-	_fade_out_and_change_scene()
+	_request_pack_and_enter(PackManager.PACK_TRACK, "enter_track")
 
 
 func _exit_track() -> void:
@@ -4105,3 +4105,256 @@ func _process(delta: float) -> void:
 		_wave_cleared()
 		return
 	_update_hud_all()
+
+
+# --- Content packs (v1.25.0) ---
+
+func _init_pack_ui() -> void:
+	if hud == null:
+		return
+	_pack_status_label = Label.new()
+	_pack_status_label.name = "PackStatus"
+	_pack_status_label.visible = false
+	_pack_status_label.anchor_left = 0.5
+	_pack_status_label.anchor_right = 0.5
+	_pack_status_label.anchor_top = 0.0
+	_pack_status_label.anchor_bottom = 0.0
+	_pack_status_label.offset_left = -260.0
+	_pack_status_label.offset_right = 260.0
+	_pack_status_label.offset_top = 140.0
+	_pack_status_label.offset_bottom = 190.0
+	_pack_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pack_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pack_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hud.add_child(_pack_status_label)
+
+	_pack_cancel_btn = Button.new()
+	_pack_cancel_btn.name = "PackCancel"
+	_pack_cancel_btn.text = "CANCEL DOWNLOAD"
+	_pack_cancel_btn.visible = false
+	_pack_cancel_btn.anchor_left = 0.5
+	_pack_cancel_btn.anchor_right = 0.5
+	_pack_cancel_btn.anchor_top = 0.0
+	_pack_cancel_btn.anchor_bottom = 0.0
+	_pack_cancel_btn.offset_left = -120.0
+	_pack_cancel_btn.offset_right = 120.0
+	_pack_cancel_btn.offset_top = 196.0
+	_pack_cancel_btn.offset_bottom = 232.0
+	_pack_cancel_btn.pressed.connect(_cancel_pack_download)
+	hud.add_child(_pack_cancel_btn)
+
+
+func _set_pack_status(text: String, show_cancel: bool = false) -> void:
+	if _pack_status_label != null:
+		_pack_status_label.text = text
+		_pack_status_label.visible = text != ""
+	if _pack_cancel_btn != null:
+		_pack_cancel_btn.visible = show_cancel
+
+
+func _clear_pack_status() -> void:
+	_set_pack_status("", false)
+
+
+func _fetch_pack_manifest() -> void:
+	# Non-blocking manifest fetch on launch. Failure is non-fatal (offline play).
+	var http := HTTPRequest.new()
+	http.name = "PackManifestRequest"
+	http.timeout = 10.0
+	add_child(http)
+	http.request_completed.connect(_on_manifest_request_completed.bind(http))
+	var err := http.request(PackManager.MANIFEST_URL)
+	if err != OK:
+		_pack_manifest_error = "manifest request failed to start"
+		http.queue_free()
+
+
+func _on_manifest_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, http: HTTPRequest) -> void:
+	if is_instance_valid(http):
+		http.queue_free()
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_pack_manifest_error = "manifest unavailable"
+		_pack_manifest_loaded = false
+		return
+	var text := body.get_string_from_utf8()
+	var parsed := PackManager.parse_manifest(text)
+	if not bool(parsed.get("ok", false)):
+		_pack_manifest_error = str(parsed.get("error", "invalid manifest"))
+		_pack_manifest_loaded = false
+		return
+	_pack_manifest = parsed.get("packs", {})
+	_pack_manifest_loaded = true
+	_pack_manifest_error = ""
+	# Update stale packs opportunistically (no UI block on launch; will also check on entry).
+	# We do not auto-download on launch to avoid surprise downloads; entry gate handles it.
+
+
+func _request_pack_and_enter(pack_name: String, action: String) -> void:
+	if _pack_downloading:
+		_set_pack_status("Download already in progress...", true)
+		return
+	var manifest_entry: Dictionary = {}
+	if _pack_manifest_loaded and typeof(_pack_manifest.get(pack_name, null)) == TYPE_DICTIONARY:
+		manifest_entry = _pack_manifest[pack_name]
+	var gate := PackManager.entry_gate(pack_name, manifest_entry)
+	if bool(gate.get("allowed", false)):
+		_finish_pack_entry(pack_name, action)
+		return
+	# Need download or missing.
+	if not manifest_entry.is_empty() and bool(gate.get("needs_download", false)):
+		_start_pack_download(pack_name, manifest_entry, action)
+		return
+	# Missing and no manifest (offline/no manifest) or no URL.
+	if not manifest_entry.is_empty():
+		_start_pack_download(pack_name, manifest_entry, action)
+		return
+	var pname := PackManager.pack_display_name(pack_name)
+	_set_pack_status("%s pack not downloaded — connect to download it." % pname, false)
+	_show_banner("%s PACK NOT DOWNLOADED — CONNECT TO DOWNLOAD" % pname.to_upper())
+
+
+func _start_pack_download(pack_name: String, manifest_entry: Dictionary, pending_action: String) -> void:
+	if _pack_downloading:
+		return
+	var url := str(manifest_entry.get("url", ""))
+	if url == "":
+		var pname := PackManager.pack_display_name(pack_name)
+		_set_pack_status("%s pack not downloaded — connect to download it." % pname, false)
+		return
+	_pack_downloading = true
+	_pack_download_name = pack_name
+	_pack_download_entry = manifest_entry.duplicate(true)
+	_pack_pending_action = pending_action
+	_pack_download_bytes = int(manifest_entry.get("bytes", 0))
+	var pname := PackManager.pack_display_name(pack_name)
+	_set_pack_status("Downloading %s pack..." % pname, true)
+	_show_banner("DOWNLOADING %s PACK..." % pname.to_upper())
+
+	_pack_download_http = HTTPRequest.new()
+	_pack_download_http.name = "PackDownloadRequest"
+	_pack_download_http.timeout = 120.0
+	_pack_download_http.use_threads = false
+	add_child(_pack_download_http)
+	_pack_download_http.request_completed.connect(_on_pack_download_completed.bind(_pack_download_http))
+	var err := _pack_download_http.request(url)
+	if err != OK:
+		_pack_downloading = false
+		_set_pack_status("%s pack download failed — connect to download it." % pname, false)
+		_show_banner("%s PACK DOWNLOAD FAILED" % pname.to_upper())
+		if is_instance_valid(_pack_download_http):
+			_pack_download_http.queue_free()
+		_pack_download_http = null
+
+
+func _on_pack_download_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, http: HTTPRequest) -> void:
+	if is_instance_valid(http):
+		http.queue_free()
+	if http != _pack_download_http:
+		return
+	_pack_download_http = null
+	var pack_name := _pack_download_name
+	var entry := _pack_download_entry.duplicate(true)
+	var action := _pack_pending_action
+	_pack_downloading = false
+	_pack_download_name = ""
+	_pack_download_entry = {}
+	_pack_pending_action = ""
+	var pname := PackManager.pack_display_name(pack_name)
+
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_set_pack_status("%s pack not downloaded — connect to download it." % pname, false)
+		_show_banner("%s PACK DOWNLOAD FAILED — CHECK CONNECTION" % pname.to_upper())
+		return
+
+	# Save to temp file, verify sha256, install atomically.
+	PackManager._ensure_packs_dir()
+	var tmp_path := PackManager.PACKS_DIR + "/" + pack_name + ".download.tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if f == null:
+		_set_pack_status("%s pack download failed (disk)." % pname, false)
+		return
+	f.store_buffer(body)
+	f.close()
+
+	var expected_sha := str(entry.get("sha256", ""))
+	if not PackManager.verify_sha256(tmp_path, expected_sha):
+		var abs_tmp := ProjectSettings.globalize_path(tmp_path)
+		if FileAccess.file_exists(tmp_path):
+			DirAccess.remove_absolute(abs_tmp)
+		_set_pack_status("%s pack verification failed (hash mismatch)." % pname, false)
+		_show_banner("%s PACK VERIFY FAILED" % pname.to_upper())
+		return
+
+	var version := int(entry.get("version", 1))
+	var install := PackManager.install_pack_file(pack_name, tmp_path, version, expected_sha)
+	# Clean up temp download file if it still exists.
+	var abs_tmp2 := ProjectSettings.globalize_path(tmp_path)
+	if FileAccess.file_exists(tmp_path):
+		DirAccess.remove_absolute(abs_tmp2)
+	if not bool(install.get("ok", false)):
+		_set_pack_status("%s pack install failed." % pname, false)
+		_show_banner("%s PACK INSTALL FAILED" % pname.to_upper())
+		return
+
+	_clear_pack_status()
+	_show_banner("%s PACK READY" % pname.to_upper())
+	_finish_pack_entry(pack_name, action)
+
+
+func _cancel_pack_download() -> void:
+	if not _pack_downloading:
+		_clear_pack_status()
+		return
+	var pname := PackManager.pack_display_name(_pack_download_name)
+	if _pack_download_http != null and is_instance_valid(_pack_download_http):
+		_pack_download_http.cancel_request()
+		_pack_download_http.queue_free()
+		_pack_download_http = null
+	_pack_downloading = false
+	_pack_download_name = ""
+	_pack_download_entry = {}
+	_pack_pending_action = ""
+	_set_pack_status("%s pack download cancelled." % pname, false)
+	_show_banner("%s PACK DOWNLOAD CANCELLED" % pname.to_upper())
+
+
+func _finish_pack_entry(pack_name: String, action: String) -> void:
+	var load_result := PackManager.load_installed_pack(pack_name)
+	if not bool(load_result.get("ok", false)):
+		# If manifest says it should exist but load failed, report clearly.
+		var pname := PackManager.pack_display_name(pack_name)
+		_set_pack_status("%s pack could not be loaded." % pname, false)
+		_show_banner("%s PACK LOAD FAILED" % pname.to_upper())
+		return
+	_clear_pack_status()
+	if action == "enter_tower":
+		_do_enter_tower()
+	elif action == "enter_track":
+		_do_enter_track()
+
+
+func _do_enter_tower() -> void:
+	if state != "roam":
+		return
+	var floor := TowerData.next_enterable_floor(int(save_data.get("tower_floor", 0)))
+	match floor:
+		5:
+			GameSave.launch_level = Levels.TOWER_F5_INDEX
+		4:
+			GameSave.launch_level = Levels.TOWER_F4_INDEX
+		3:
+			GameSave.launch_level = Levels.TOWER_F3_INDEX
+		2:
+			GameSave.launch_level = Levels.TOWER_F2_INDEX
+		_:
+			GameSave.launch_level = Levels.TOWER_F1_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _do_enter_track() -> void:
+	if state != "roam":
+		return
+	GameSave.launch_level = Levels.TRACK_INDEX
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
