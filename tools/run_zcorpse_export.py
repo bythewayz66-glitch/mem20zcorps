@@ -94,11 +94,14 @@ cmd = [GODOT, "--headless", "--path", PROJECT]
 # is a 512M tmpfs and the APK is now ~500MB, so a failed export's leftover
 # temp APK poisons the next run — each failure leaves ~350MB squatting in
 # /tmp and the next export dies earlier (fseeko errors while adding files).
-# Clean stale temp APKs first, then refuse to start without ~480MB free.
-# /tmp is only 512MB total, so the threshold MUST stay below that — 600MB
-# (Dec 10) could never pass on this machine. v1.19.0 succeeded with ~500MB
-# free; if the APK grows much past ~500MB the export cannot succeed here
-# until /tmp is bigger or the APK is smaller.
+# Clean stale temp APKs first, then refuse to start without enough free
+# space for the temp unaligned APK. /tmp is only 512MB total, so the
+# threshold MUST stay below that — 600MB (Dec 10) could never pass on
+# this machine. v1.19.0 (~500MB APK) succeeded with ~500MB free. Since
+# v1.24.0 (texture downscale) + v1.25.0 (tower/track packs) the core
+# APK is ~398MB, so the temp file needs ~400MB; gate at 430MB.
+# Leftover scratch from other tools also squats in /tmp (Dec 10, 2026:
+# 430 stale kilnz-refine dirs, ~330MB) — clear scratch before exporting.
 import glob as _glob
 import tempfile as _tempfile
 _tmpdir = _tempfile.gettempdir()
@@ -109,10 +112,10 @@ for _stale in _glob.glob(os.path.join(_tmpdir, "tmpexport-*.apk")):
     except OSError:
         pass
 _free = shutil.disk_usage(_tmpdir).free
-if _free < 480 * 1024 * 1024:
+if _free < 430 * 1024 * 1024:
     sys.exit(
-        "Not enough free space in %s (%d MB free, need ~480MB): Godot writes "
-        "the ~500MB temp unaligned APK there and ignores TMPDIR. Free space "
+        "Not enough free space in %s (%d MB free, need ~430MB): Godot writes "
+        "the ~400MB temp unaligned APK there and ignores TMPDIR. Free space "
         "in %s and re-run. Export is BLOCKED — write a BLOCKED report, do "
         "not fake an APK." % (_tmpdir, _free // (1024 * 1024), _tmpdir))
 # --install-android-build-template re-copies the template into
