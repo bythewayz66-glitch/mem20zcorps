@@ -11,12 +11,14 @@ var value := 1
 var game: Node = null
 var _t := 0.0
 var _collected := false
+var _claimed_by: Node = null
 var _mesh: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.randomize()
+	add_to_group("tokens")
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1.0, 0.78, 0.15)
 	mat.emission_enabled = true
@@ -48,12 +50,35 @@ func _ready() -> void:
 	add_child(halo)
 
 
+func is_claimed() -> bool:
+	return _claimed_by != null and is_instance_valid(_claimed_by)
+
+
+func claim_by(node: Node) -> bool:
+	if _collected or is_claimed():
+		return false
+	_claimed_by = node
+	return true
+
+
+func deliver_to_player() -> void:
+	if _collected:
+		return
+	_collected = true
+	collected.emit(self)
+	AudioGen.play_pickup(game)
+	queue_free()
+
+
 func _process(delta: float) -> void:
 	if _collected:
 		return
 	_t += delta
 	_mesh.rotation.y += delta * 3.0
 	_mesh.position.y = 0.55 + sin(_t * 3.0) * 0.12
+	# If claimed by companion, let companion handle it.
+	if is_claimed():
+		return
 	if game == null or game.player == null:
 		return
 	var to_player: Vector3 = game.player.global_position - global_position

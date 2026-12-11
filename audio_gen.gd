@@ -229,8 +229,20 @@ static func play_click(parent: Node) -> void:
 	play(parent, click(), "SFX", -14.0)
 
 
+static func bark() -> AudioStreamWAV:
+	return _cached("bark", func() -> AudioStreamWAV:
+		# short bark cue (procedural) - Playto companion
+		var samples := _tone(520.0, 0.09, 0.55, 40.0, 320.0)
+		samples.append_array(_tone(420.0, 0.07, 0.45, 30.0, 260.0))
+		return _wav(samples, false))
+
+
 static func play_horn(parent: Node) -> void:
 	play(parent, horn(), "SFX", -8.0)
+
+
+static func play_bark(parent: Node) -> void:
+	play(parent, bark(), "SFX", -10.0, randf_range(0.95, 1.1))
 
 
 static func play_reload(parent: Node) -> void:

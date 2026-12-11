@@ -38,6 +38,7 @@ static func default_save() -> Dictionary:
 		"active_skill": "heal",
 		"special_currency": 0,
 		"special_currency_collected": [],
+		"special_upgrades": {"armor": 0, "power": 0, "luck": 0},
 		"districts_cleared": [],
 		"tower_floor": 0,
 		"run": null,

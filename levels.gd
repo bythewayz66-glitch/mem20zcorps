@@ -19,6 +19,8 @@ const TOWER_F4_INDEX := 9
 const TRACK_INDEX := 10
 const TOWER_F5_INDEX := 11
 const ROOF_INDEX := 12
+const EVENT_SUPPLY_INDEX := 13
+const EVENT_CACHE_INDEX := 14
 
 const LEVELS: Array = [
 	{
@@ -154,11 +156,37 @@ const LEVELS: Array = [
 ]
 
 
+static func story_count() -> int:
+	return 13
+
+
 static func count() -> int:
 	return LEVELS.size()
 
 
 static func get_level(i: int) -> Dictionary:
+	if i == EVENT_SUPPLY_INDEX:
+		return {
+			"name": "Event: Supply Run", "short": "Event 1",
+			"desc": "Help a local clear out a stash house. Kill the zombies and collect the reward.",
+			"layout": "event_supply", "target_waves": 1,
+			"count_mul": 0.7, "hp_mul": 0.8, "speed_mul": 0.9,
+			"half": 18.0, "fence": false,
+			"fog": Color(0.10, 0.08, 0.06), "fog_density": 0.01,
+			"sky_top": Color(0.08, 0.06, 0.10), "sky_horizon": Color(0.20, 0.14, 0.12),
+			"moon": Color(0.9, 0.7, 0.5), "ground": Color(0.16, 0.14, 0.12),
+		}
+	if i == EVENT_CACHE_INDEX:
+		return {
+			"name": "Event: Lost Cache", "short": "Event 2",
+			"desc": "Find the lost cache markers before the dead close in.",
+			"layout": "event_cache", "target_waves": 1,
+			"count_mul": 0.6, "hp_mul": 0.8, "speed_mul": 0.9,
+			"half": 18.0, "fence": false,
+			"fog": Color(0.06, 0.08, 0.10), "fog_density": 0.01,
+			"sky_top": Color(0.05, 0.06, 0.12), "sky_horizon": Color(0.16, 0.18, 0.24),
+			"moon": Color(0.8, 0.85, 1.0), "ground": Color(0.12, 0.14, 0.12),
+		}
 	return LEVELS[clampi(i, 0, LEVELS.size() - 1)]
 
 

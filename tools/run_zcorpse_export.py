@@ -99,7 +99,7 @@ cmd = [GODOT, "--headless", "--path", PROJECT]
 # threshold MUST stay below that — 600MB (Dec 10) could never pass on
 # this machine. v1.19.0 (~500MB APK) succeeded with ~500MB free. Since
 # v1.24.0 (texture downscale) + v1.25.0 (tower/track packs) the core
-# APK is ~398MB, so the temp file needs ~500MB; gate at 500MB.
+# APK is ~398MB, so the temp file needs ~400MB; gate at 430MB.
 # Leftover scratch from other tools also squats in /tmp (Dec 10, 2026:
 # 430 stale kilnz-refine dirs, ~330MB) — clear scratch before exporting.
 import glob as _glob

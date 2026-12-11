@@ -86,6 +86,8 @@ var _prompt_action := ""
 var _track_car: CharacterBody3D = null
 var _town_car_node: CharacterBody3D = null
 var _driving := false
+var _playto = null
+var _event_cache_remaining := 0
 var _car_speed := 0.0
 # Content pack state (v1.25.0)
 var _pack_manifest: Dictionary = {}
@@ -206,9 +208,13 @@ func _ready() -> void:
 	_build_hud()
 	_init_pack_ui()
 	AudioGen.start_ambient(self)
+	_spawn_playto_companion()
 	# Fetch pack manifest on launch (non-blocking). Needed for update checks.
 	call_deferred("_fetch_pack_manifest")
 	_maybe_show_level_tutorial()
+	_setup_event_if_needed()
+	_apply_event_return_if_needed()
+	_spawn_special_pickups()
 	if String(level["layout"]) == "town":
 		# Free roam: no waves, no breather, no autosaved run. The town is
 		# open from the first minute; zombies trickle in and Noise governs
@@ -341,18 +347,18 @@ func _build_environment() -> void:
 	if is_town:
 		var mode := daylight(mst_hour(int(Time.get_unix_time_from_system())))
 		if mode == "day":
-			sky_top = Color(0.24, 0.52, 0.92)
-			sky_horizon = Color(0.72, 0.86, 0.98)
+			sky_top = Color(0.35, 0.55, 0.85)
+			sky_horizon = Color(0.75, 0.85, 0.95)
 			moon_col = Color(1.0, 0.96, 0.86)
 			fog_col = Color(0.70, 0.80, 0.92)
-			_sun_energy = 2.4
+			_sun_energy = 2.0
 			_ambient_energy = 1.8
 		elif mode == "dusk":
 			sky_top = Color(0.20, 0.18, 0.35)
 			sky_horizon = Color(0.98, 0.55, 0.25)
 			moon_col = Color(1.0, 0.72, 0.45)
 			fog_col = Color(0.45, 0.32, 0.28)
-			_sun_energy = 1.8
+			_sun_energy = 1.5
 			_ambient_energy = 1.3
 		else:
 			# Night but keep sky readable (A3): visible moonlit sky, not pitch black.
@@ -2441,6 +2447,10 @@ func _wave_cleared() -> void:
 
 
 func _level_complete() -> void:
+	# A11: event levels return to town with reward.
+	if String(level.get("layout","")).begins_with("event_"):
+		_event_complete()
+		return
 	state = "complete"
 	var stars := Levels.stars_for(player.health / player.max_health)
 	var key := str(level_index)
@@ -2451,12 +2461,12 @@ func _level_complete() -> void:
 		"score": maxi(int(prev.get("score", 0)), score),
 		"stars": maxi(int(prev.get("stars", 0)), stars),
 	}
-	save_data["unlocked"] = maxi(int(save_data["unlocked"]), mini(level_index + 1, Levels.count() - 1))
+	save_data["unlocked"] = maxi(int(save_data["unlocked"]), mini(level_index + 1, Levels.story_count() - 1))
 	save_data["run"] = null
 	GameSave.write_save(save_data)
 	_complete_stats.text = "LEVEL COMPLETE!\n%s\n\nStars: %d / 3\nScore: %d   Kills: %d\n\nNext level unlocked!" % [
 		String(level["name"]), stars, score, kills]
-	_next_btn.text = "REPLAY LEVEL" if level_index >= Levels.count() - 1 else "NEXT LEVEL"
+	_next_btn.text = "REPLAY LEVEL" if level_index >= Levels.story_count() - 1 else "NEXT LEVEL"
 	_show_panel(_complete_panel)
 
 
@@ -2529,6 +2539,9 @@ func _roam_tick(delta: float) -> void:
 				_show_prompt("CAR LOCKED — Complete Race Track tutorial to unlock driving/carjacking", "")
 		elif _prompt_action == "enter_town_car":
 			_hide_prompt()
+
+	# A11: random event triggers in town.
+	_event_tick()
 
 
 # ---------------------------------------------------------------- tower side quest (v1.11.0)
@@ -2660,6 +2673,21 @@ func _exit_track() -> void:
 	GameSave.launch_run = {}
 	_fade_out_and_change_scene()
 
+
+func _spawn_playto_companion() -> void:
+	# A8: Playto companion present in every on-foot state.
+	var layout := String(level.get("layout", ""))
+	# Present in all layouts (track is on-foot until driving; driving hides her).
+	var script := load("res://playto_companion.gd")
+	if script == null:
+		return
+	_playto = script.new()
+	_playto.game = self
+	var spawn := Vector3(2.0, 0.2, 2.0)
+	if player != null:
+		spawn = player.global_position + Vector3(1.5, 0.0, 1.5)
+	_playto.global_position = spawn
+	add_child(_playto)
 
 func _build_track_car(pos: Vector3) -> void:
 	var car := CharacterBody3D.new()
@@ -3181,6 +3209,10 @@ func _do_prompt_action() -> void:
 			_enter_town_car()
 		"exit_car":
 			_exit_car()
+		"event_supply":
+			_start_event(Levels.EVENT_SUPPLY_INDEX)
+		"event_cache":
+			_start_event(Levels.EVENT_CACHE_INDEX)
 		"enter_roof":
 			_enter_roof()
 		"enter_next_floor":
@@ -3275,6 +3307,175 @@ func _cycle_active_skill() -> void:
 	var next_idx := (idx + 1) % skills.size()
 	set_active_skill(str(skills[next_idx]))
 
+
+func _spawn_special_pickups() -> void:
+	# A13/B3: hidden one-time special currency.
+	# Max special_upgrades: armor 0-3, power 0-3, luck 0-3 = 9 levels * 1 cost = 9 total.
+	# Placements total exactly 9: town 5 + tower floor 1 2 (B3) + track 2 = 9. No more.
+	var defs := []
+	var layout := String(level.get("layout",""))
+	if layout == "town":
+		defs = [
+			{"id":"sp_town_1","pos":Vector3(18,0.8,68)},
+			{"id":"sp_town_2","pos":Vector3(-70,0.8,-18)},
+			{"id":"sp_town_3","pos":Vector3(95,0.8,10)},
+			{"id":"sp_town_4","pos":Vector3(10,0.8,-90)},
+			{"id":"sp_town_5","pos":Vector3(-30,0.8,95)},
+		]
+	elif layout == "tower":
+		# B3: only 2 total across tower (placed on floor 1). Exactly counted in total.
+		if _tower_floor == 1:
+			defs = [
+				{"id":"sp_tower_1","pos":Vector3(-8,0.8,-8)},
+				{"id":"sp_tower_2","pos":Vector3(8,0.8,8)},
+			]
+		else:
+			defs = []
+	elif layout == "track":
+		defs = [
+			{"id":"sp_track_1","pos":Vector3(-15,0.8,-30)},
+			{"id":"sp_track_2","pos":Vector3(15,0.8,30)},
+		]
+	else:
+		defs = []
+	var collected: Array = save_data.get("special_currency_collected", []) as Array
+	for d in defs:
+		var id := str((d as Dictionary)["id"])
+		if id in collected:
+			continue
+		var pos: Vector3 = (d as Dictionary)["pos"]
+		var a := Area3D.new()
+		a.name = "SpecialPickup_%s" % id
+		var col := CollisionShape3D.new()
+		var sh := SphereShape3D.new(); sh.radius = 0.9
+		col.shape = sh
+		a.add_child(col)
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new(); sm.radius = 0.25; sm.height = 0.5
+		mi.mesh = sm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.2, 0.9, 1.0)
+		mat.emission_enabled = true
+		mat.emission = Color(0.2, 0.9, 1.0)
+		mat.emission_energy_multiplier = 2.0
+		mi.material_override = mat
+		a.add_child(mi)
+		a.position = pos
+		add_child(a)
+		a.body_entered.connect(func(body: Node) -> void:
+			if body != player or not is_instance_valid(a):
+				return
+			var c: Array = save_data.get("special_currency_collected", []) as Array
+			if id in c:
+				a.queue_free()
+				return
+			c.append(id)
+			save_data["special_currency_collected"] = c
+			save_data["special_currency"] = int(save_data.get("special_currency", 0)) + 1
+			GameSave.write_save(save_data)
+			_show_banner("SPECIAL CURRENCY +1 (%d/%d)" % [int(save_data.get("special_currency",0)), 9])
+			AudioGen.play_pickup(self)
+			a.queue_free()
+		)
+
+func _setup_event_if_needed() -> void:
+	var layout := String(level.get("layout",""))
+	if layout == "event_cache":
+		_event_cache_remaining = 3
+		for i in range(3):
+			var m := Area3D.new()
+			m.name = "EventCache_%d" % i
+			var col := CollisionShape3D.new()
+			var sh := SphereShape3D.new()
+			sh.radius = 1.2
+			col.shape = sh
+			m.add_child(col)
+			var mesh := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.6,0.6,0.6)
+			mesh.mesh = bm
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(1.0,0.85,0.2)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0,0.8,0.2)
+			mat.emission_energy_multiplier = 1.5
+			mesh.material_override = mat
+			m.add_child(mesh)
+			var pos := Vector3(-8 + i * 8, 0.5, -6 + (i % 2) * 10)
+			m.position = pos
+			add_child(m)
+			m.body_entered.connect(func(body: Node) -> void:
+				if body == player and is_instance_valid(m):
+					_event_cache_remaining -= 1
+					AudioGen.play_pickup(self)
+					m.queue_free()
+					if _event_cache_remaining <= 0:
+						_event_complete()
+			)
+		_show_banner("LOST CACHE: Find 3 markers")
+	elif layout == "event_supply":
+		_show_banner("SUPPLY RUN: Clear the zombies")
+
+
+func _apply_event_return_if_needed() -> void:
+	if String(level.get("layout","")) != "town":
+		return
+	var run := GameSave.launch_run
+	if typeof(run) == TYPE_DICTIONARY and bool((run as Dictionary).get("event_return", false)):
+		var x := float((run as Dictionary).get("spawn_x", 0.0))
+		var y := float((run as Dictionary).get("spawn_y", 0.2))
+		var z := float((run as Dictionary).get("spawn_z", 0.0))
+		if player != null:
+			player.global_position = Vector3(x, y, z)
+		GameSave.launch_run = {}
+
+func _event_tick() -> void:
+	if state != "roam" or player == null:
+		return
+	# Event 1: talk to a person on the street (fixed trigger point)
+	var e1 := Vector3(10, 0, 8)
+	if player.global_position.distance_to(e1) < 3.0:
+		_show_prompt("TALK TO LOCAL  [E]  (Supply Run event)", "event_supply")
+		return
+	elif _prompt_action == "event_supply":
+		_hide_prompt()
+	# Event 2: complete an action (inspect a marked cache crate)
+	var e2 := Vector3(-20, 0, 20)
+	if player.global_position.distance_to(e2) < 3.0:
+		_show_prompt("INSPECT CACHE  [E]  (Lost Cache event)", "event_cache")
+		return
+	elif _prompt_action == "event_cache":
+		_hide_prompt()
+
+
+func _start_event(level_index: int) -> void:
+	save_data["event_return_pos"] = {"x": player.global_position.x, "y": player.global_position.y, "z": player.global_position.z, "level": Levels.TOWN_INDEX}
+	GameSave.write_save(save_data)
+	GameSave.launch_level = level_index
+	GameSave.launch_run = {}
+	_fade_out_and_change_scene()
+
+
+func _event_complete() -> void:
+	if state == "complete":
+		return
+	state = "complete"
+	# Reward and return to town where player left it.
+	var reward := 25
+	save_data["tokens"] = int(save_data.get("tokens", 0)) + reward
+	save_data["special_currency"] = int(save_data.get("special_currency", 0)) + 1
+	GameSave.write_save(save_data)
+	var ret = save_data.get("event_return_pos", null)
+	GameSave.launch_level = Levels.TOWN_INDEX
+	var run := {}
+	if typeof(ret) == TYPE_DICTIONARY:
+		run["spawn_x"] = float((ret as Dictionary).get("x", 0.0))
+		run["spawn_y"] = float((ret as Dictionary).get("y", 0.2))
+		run["spawn_z"] = float((ret as Dictionary).get("z", 0.0))
+		run["event_return"] = true
+	GameSave.launch_run = run
+	_show_banner("EVENT COMPLETE! +%d TOKENS +1 SPECIAL" % reward)
+	_fade_out_and_change_scene()
 
 func _maybe_show_level_tutorial() -> void:
 	var seen := save_data.get("tutorials_seen", []) as Array
