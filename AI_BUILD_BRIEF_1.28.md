@@ -333,3 +333,39 @@ BACK button is enormous, sliders are misaligned. Rebuild
 `options_panel.gd` layout for phone landscape: centered panel,
 title horizontal, sane button sizes, aligned label+slider rows,
 scrollable if needed. Verify at phone aspect, not just desktop.
+
+### P3. Building with invisible walls (floating window grid)
+Two screenshots (Walnut/Main): a large building renders as a
+checkerboard grid of floating window panes with no walls — the
+wall material/mesh is missing or fully transparent while windows
+draw. Find the building model/material and fix; audit every town
+building for the same failure (walls present, not just windows).
+Regression check: town building models load with opaque wall
+materials.
+
+### P4. Floating discs in the sky + magenta sky tint
+Walnut screenshot: two pale discs float in the sky (detached
+streetlight heads or similar props at wrong height), and the
+whole scene is tinted pink/purple. Find the floating props,
+ground or remove them; check the sky/fog color grade — the
+magenta wash must not be the normal daytime look (if it is a
+damage flash, it must clear).
+
+### P5. Empty lots, void horizon, oversized tree
+2nd/Poplar screenshots: huge empty dark lots where the town
+should be, ground plane ending at a visible void horizon, and a
+giant low-poly tree standing alone in a lot. Fill/ground the
+lots (grass, props, fences — real La Jara feel), extend or fade
+the ground so the world doesn't visibly end, and fix tree
+scale/placement. Audit town prop placement generally.
+
+### P6. Banner text clipped off-screen
+Fence screenshot: "THE FENCE IS…" banner runs off the right edge
+of the phone screen. All banner/tutorial text must fit phone
+landscape width (wrap or scale). Audit every banner string.
+
+### P7. Zombie clips through fence; arms detached from gun
+Fence screenshot: zombie halfway through the fence rails.
+Night wave screenshot: first-person arm floats detached, fist in
+the air, gun not gripped (A6 evidence — per-weapon grip must fix
+this). Zombie collision must respect fences/barriers.
