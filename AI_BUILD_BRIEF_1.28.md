@@ -38,7 +38,11 @@ leave a section half-done.
 - Start from latest `main` (v1.27.0, versionCode 32, plus Playto's
   staged-assets commit). Work on `main` directly, one build, push.
 - Bump `export_presets.cfg` to versionName **1.28.0**, versionCode
-  **33**. (Version bumps live in `export_presets.cfg` only.)
+  **33**, AND `_installed_apk_version_code()` in `main.gd` to 33.
+  That constant was left at 30 through 1.26.1/1.27.0 and silently
+  blocked the first real A/B update on Jesse's phone (Dec 11,
+  2026). `update_system_test` now asserts they match — keep it
+  green.
 - Baselines: core APK **397,669,193 bytes** (Playto's 1.27.0
   export); tower pack 19,290,496 bytes, track pack 2,803,248 bytes
   (v1 packs live on mem20.com); core update pack 1.27.0 live
@@ -173,6 +177,14 @@ it.
   presentation done well beats bad audio; report which shipped).
 - Radio on/off control, touch + keyboard. Volume sane under
   engine/combat audio.
+- OpenClaw taunts (Batch 2, oc-2-01..07) ship with a real
+  machine voice — Jesse ruled yes Dec 11, 2026. Generate the
+  audio files, ship them in the tower pack, text shown alongside.
+  No placeholder beeps passed off as voice; if generation fails,
+  report BLOCKED for the audio and ship text.
+- The tower company is **Opencode** (Jesse, Dec 11, 2026). Name
+  it in-game where the bible/placement map call for it (signage,
+  PA recordings may name it); do not rename approved lines.
 Regression check: rotation covers all 12 spots + 6 segments,
 lines match the approved file.
 

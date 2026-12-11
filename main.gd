@@ -228,9 +228,13 @@ func _on_manifest_completed(result: int, response_code: int, _headers: PackedStr
 
 func _installed_apk_version_code() -> int:
 	# ProjectSettings has no direct APK version code getter in all Godot 4 builds;
-	# use a constant that matches export_presets.cfg (kept in sync per build).
-	# v1.26.0 = 30.
-	return 30
+	# use a constant that MUST match export_presets.cfg version/code.
+	# BUMP THIS EVERY RELEASE. It was left at 30 (v1.26.0) through
+	# 1.26.1/1.27.0, so the min_apk gate silently blocked the first
+	# real A/B update on Jesse's phone (Dec 11, 2026).
+	# update_system_test asserts this matches export_presets.cfg.
+	# v1.27.0 = 32.
+	return 32
 
 
 func _start_core_download() -> void:

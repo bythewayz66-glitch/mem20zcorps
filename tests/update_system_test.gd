@@ -15,6 +15,7 @@ func _check(name: String, cond: bool) -> void:
 		print("FAIL: %s" % name)
 
 func _init() -> void:
+	_test_version_code_constant_in_sync()
 	_test_core_manifest_parsing()
 	_test_min_apk_gate()
 	_test_slot_flip_after_verify()
@@ -246,3 +247,24 @@ func _test_script_override_proof() -> void:
 	_check("script override proof: normal load stays cached (evidence)", text.find("AFTER_NORMAL=1") != -1)
 	_check("script override proof: CACHE_MODE_IGNORE sees update (evidence)", text.find("AFTER_IGNORE=2") != -1)
 	_check("script override proof: pack loaded", text.find("LOADED=true") != -1)
+
+
+func _test_version_code_constant_in_sync() -> void:
+	# Regression (Dec 11, 2026): _installed_apk_version_code() stayed at
+	# 30 while the APK moved to 31/32, so min_apk_version=31 blocked the
+	# first real A/B update. The constant must match export_presets.cfg.
+	var preset := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var main_src := FileAccess.get_file_as_string("res://main.gd")
+	var code := -1
+	for line in preset.split("\n"):
+		if line.begins_with("version/code="):
+			code = int(line.trim_prefix("version/code="))
+			break
+	_check("export preset version/code found", code > 0)
+	var marker := "# v"
+	var idx := main_src.find("func _installed_apk_version_code()")
+	_check("main.gd version function found", idx != -1)
+	if idx != -1 and code > 0:
+		var tail := main_src.substr(idx, 800)
+		_check("installed version constant matches export preset (%d)" % code,
+			tail.find("return %d" % code) != -1)

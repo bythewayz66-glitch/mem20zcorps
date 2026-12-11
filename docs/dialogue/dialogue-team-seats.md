@@ -23,7 +23,7 @@ questions (under Jesse).
   people fleeing down Main Street.
 - **Arc.** Five short stages teach survival (the shack, the first
   streets) → free-roam town (the real game: neighbors, cops,
-  noise discipline, the track, events) → the tower (the company
+  noise discipline, the track, events) → the Opencode tower (the company
   that ran things, floor by floor: employees, execs, guards,
   board, monsters) → the roof: OpenClaw, the machine left in
   charge. Beating it doesn't cure the world; it gives the town
@@ -79,11 +79,11 @@ tone breaks, rule violations.
 - Radio Batch 1 (12 spots + 6 segments): **pass.** All spots are
   Jesse's projects; station identity consistent (KZED 104.7);
   ad-12 Playto spot respects the Playto rule (warm, never mocked).
-- Open continuity questions for Jesse (not blockers): (1) Do NPCs
-  know Playto by name in barks? Director says yes. (2) Tower
-  company name — never named in-game yet; Batch 2 needs one or
-  deliberately none. (3) OpenClaw voice — machine voice lines or
-  text-only taunts?
+- Continuity questions — RULED by Jesse Dec 11, 2026: (1) NPCs
+  know Playto by name: yes. (2) Tower company name: **Opencode**
+  (matches bark-1-15, "It used to work at Opencode"). (3) OpenClaw
+  voice: **machine voice, yes** — taunts ship with real generated
+  machine-voice audio, text shown alongside.
 
 ## Seat 4 — Dialogue Writer (existing)
 Owns the actual lines. Batch 1 barks approved Dec 9, 2026.
