@@ -112,10 +112,14 @@ for _stale in _glob.glob(os.path.join(_tmpdir, "tmpexport-*.apk")):
     except OSError:
         pass
 _free = shutil.disk_usage(_tmpdir).free
-if _free < 500 * 1024 * 1024:
+# Gate at 430MB: core APK is ~398MB since v1.24.0 downscale + v1.25.0
+# packs, so the temp unaligned APK needs ~400MB. (v1.26 builder raised
+# this back to 500MB; on Playto's machine /tmp is 512MB TOTAL, so a
+# 500MB-free gate can never pass there. 430MB it is.)
+if _free < 430 * 1024 * 1024:
     sys.exit(
-        "Not enough free space in %s (%d MB free, need ~500MB): Godot writes "
-        "the ~500MB temp unaligned APK there and ignores TMPDIR. Free space "
+        "Not enough free space in %s (%d MB free, need ~430MB): Godot writes "
+        "the ~400MB temp unaligned APK there and ignores TMPDIR. Free space "
         "in %s and re-run. Export is BLOCKED — write a BLOCKED report, do "
         "not fake an APK." % (_tmpdir, _free // (1024 * 1024), _tmpdir))
 # --install-android-build-template re-copies the template into
