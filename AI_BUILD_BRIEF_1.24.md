@@ -1,109 +1,93 @@
-# AI BUILD BRIEF — ZCorpse v1.24.0: content packs (tower + track downloadable)
+# AI BUILD BRIEF — ZCorpse v1.24.0: APK size fixes (VRAM import + unused audit + downscale)
 
 ## Goal
-Stop the APK from growing with every level. Split the two biggest
-self-contained chunks — the tower and the race track — into downloadable
-content packs, so the core APK shrinks and future levels (police station,
-stores, event levels) follow the same pattern instead of bloating the
-install. Jesse approved packs and chose the split: the tower gets its own
-pack, the track gets its own pack.
+Shrink the APK for real, using the builder's own suggestions from
+`docs/handoff/apk-size-report.md` (Dec 10, 2026). v1.23.0 proved the
+preset flag alone does nothing; this build does the work the flag could
+not: import textures as VRAM-compressed, cut confirmed-unused resources,
+and downscale the largest textures. Measure after every phase — if a
+phase does not shrink the APK, say so and stop that phase. Nothing else
+changes. (Content packs — tower + track — are the next build, briefed in
+`AI_BUILD_BRIEF_1.25.md`; do not start them here.)
 
 ## Starting point
-- Start from latest `main` (v1.23.0, versionCode 26). Work on `main`
-  directly, one build, then push.
+- Start from latest `main` (v1.23.0 + size report, versionCode 26). Work on
+  `main` directly, one build, then push.
 - Bump `export_presets.cfg` to versionName **1.24.0**, versionCode **27**.
   (`version/code`, `version/name`. Version bumps live in `export_presets.cfg`
   only — never in `project.godot`.)
 
 ## The problem (verified, read it before you change it)
-- The APK is 509 MB at ~20 minutes of game. v1.23.0 proved the one-setting
-  fix does not work: flipping `vram_texture_compression/for_mobile=true`
-  changed the APK by -4,096 bytes (byte-identical to the builder's 1.22
-  export). The flag alone does not re-import textures, so it cannot shrink
-  anything. Do not revisit it in this build.
+- APK baseline (Playto-verified 1.22.0): **509,452,602 bytes**.
+  v1.23.0 after flipping `vram_texture_compression/for_mobile=true`:
+  **509,448,506 bytes** (-4,096 — no material change).
+- Why the flag did nothing (builder's report + Playto's check agree):
+  textures import as Lossless (`compress/mode=0` in all 559 swap `.import`
+  files). A preset flag cannot convert already-lossless imports — the
+  textures must be IMPORTED as VRAM Compressed for ETC2/ASTC data to exist.
+- Imported cache is 1.1 GB: **881 MB textures** (1318 `.ctex`) vs
+  **161 MB meshes** (296 `.scn`). Textures are the APK.
+- `models/swap/` holds 143 `.glb` files but only 42 distinct swap GLBs are
+  referenced by name in `.gd`/`.tscn` — the rest may be dead weight, but
+  some load dynamically by name (swap table in `town_swap.gd`), so
+  "unreferenced in a grep" is NOT proof of unused. The audit must count
+  dynamic loads as referenced.
 - The export runs on a 512 MB tmpfs (`/tmp`); past ~500 MB the export
-  itself fails. The core APK must get smaller, not just stop growing.
-- The game builds its arenas in code, not in per-level scenes. Levels live
-  in `levels.gd` (TOWN_INDEX 5, TOWER_F1–F4 6–9, TRACK_INDEX 10,
-  TOWER_F5_INDEX 11, ROOF_INDEX 12). Entry points in `game.gd` set
-  `GameSave.launch_level` (tower door ~2499, roof ~2515, track lot ~2541).
-  Models load at runtime by `res://` path (`load("res://models/...")`,
-  swap table in `town_swap.gd`, `models/swap/_report.json` with 143
-  entries). That is what makes packs possible: a resource that lives in a
-  loaded `.pck` resolves through the same `res://` path as one in the APK.
-- Code is small; models/textures are the size. Only the model/texture
-  files move into packs — all `.gd` code stays in the core.
+  itself fails. Check `/tmp` free space and delete stale
+  `/tmp/tmpexport-*.apk` files before you export.
 
-## What to build
+## What to build (in this order — measure after every phase)
 
-### 1. Pack split (derive it, do not guess it)
-- **tower pack** — everything ONLY the tower uses: tower floors 1–5 and
-  roof (levels 6–9, 11, 12), OpenClaw boss models/textures, floor decor
-  (leather chairs, boardroom table, paintings, monster models), tower-only
-  textures.
-- **track pack** — everything ONLY the track uses: level 10, the Sanremo
-  (`sanremo_70`, including the parked showpiece at Track Lot 108,0,62),
-  track props and track-only textures.
-- **core keeps** — levels 0–5 (waves, shack interior, Main Street, town
-  roam), player, guns, zombies, NPCs/cops, town models and textures, and
-  anything BOTH packs use (shared files stay in the core, never duplicated
-  into a pack).
-- Derive the file lists from `town_swap.gd` (swap table + placements),
-  `models/swap/_report.json`, `tower_consts.gd`, the track code, and the
-  level builders in `game.gd`. Record the final per-pack file lists in the
-  report. If a file's owner is ambiguous, keep it in the core.
+### Phase 1 — Prove VRAM import on a sample (do this FIRST)
+- Pick the 10 largest textures by `.ctex` size. For those 10 ONLY, set
+  `compress/mode=2` (VRAM Compressed) in their `.import` files, re-import
+  (`godot --headless --path . --import`), and export the APK.
+- Record: the 10 textures' `.ctex` sizes before/after, the APK byte size
+  after the sample, and `aapt2` output. Check the 10 textures still load
+  headless with no import errors.
+- **Gate:** if the sample does not shrink the APK materially, STOP the
+  VRAM work, write the numbers in the report, and move to Phase 3 — do not
+  roll out a change that does not work.
 
-### 2. Pack building (reproducible, in the repo)
-- Add export presets + a build script (e.g. `tools/build_packs.py`) that
-  build `tower.pck` and `track.pck` from the repo with pinned commands
-  (Godot 4.7.2, exact CLI flags recorded in the report). Anyone must be
-  able to rebuild byte-identical packs from a clean checkout.
-- `.pck` files do NOT go in git — they are build outputs, like the APK.
+### Phase 2 — Roll out VRAM import (only if Phase 1 proves out)
+- Apply `compress/mode=2` to the remaining textures with a script
+  (e.g. `tools/set_vram_compression.py`, committed in the repo) — do NOT
+  hand-edit hundreds of `.import` files blindly. Re-import all, export,
+  record the APK size.
+- Keep the preset flag `vram_texture_compression/for_mobile=true` as it is.
+- Do not touch geometry, models, or gameplay. Visual check: textures must
+  still load headless; Jesse playtests the visuals on his phone.
 
-### 3. Core APK shrink
-- The Android preset's `exclude_filter` excludes the tower-only and
-  track-only resource files, so the core APK ships without them. Record
-  the core APK byte size against the 1.22.0 baseline (509,452,602 bytes).
+### Phase 3 — Unused-asset audit (safe, measurable)
+- Build a referenced-vs-on-disk report for shipped folders
+  (`models/swap/` first, then other shipped model/texture folders):
+  every GLB/texture on disk vs every GLB/texture referenced by scenes,
+  scripts, AND dynamic name loads (swap table, `load("res://models/...")`
+  patterns, `_report.json` placements).
+- Exclude/remove ONLY assets confirmed unused by that report. Record the
+  full audit list (kept vs removed, with the reference that proves each
+  kept one) in the report. Never remove a file on a guess.
+- `models/swap_src/` and `models/new-guns/` are already excluded from the
+  export — do not touch that.
 
-### 4. Pack manager + update system (new `pack_manager.gd`)
-- **Manifest:** the game fetches a pack manifest (JSON) from
-  `https://mem20.com/zcorpse/packs/manifest.json` (const in code; the
-  server deploy is Playto's step, not yours — see §5). Manifest schema:
-  per pack — `name`, `version`, `url`, `sha256`, `bytes`.
-- **Local state:** installed pack versions + hashes, stored in the save
-  data (`save_data.gd` / `GameSave`) or a `packs.json` under `user://`.
-- **Gating:** tower door, roof, and track-lot entry check the pack first.
-  Pack present + current → `load_resource_pack` and enter. Pack missing
-  or stale → download it (progress UI, cancellable), verify sha256,
-  install atomically, then enter.
-- **Offline:** pack missing and no network → entry is blocked with a
-  clear message ("Tower pack not downloaded — connect to download it").
-  The core game (levels 0–5, town roam) keeps working with no pack.
-- **Updates:** on launch, fetch the manifest; a pack whose manifest
-  version is newer than the installed version re-downloads. Never
-  silently delete a working pack.
-- **Server split:** you do NOT deploy to jnet1 and do NOT touch the
-  server. You verify locally (local HTTP server or file manifest) and
-  document the exact deploy layout (files + manifest) so Playto can put
-  it on mem20.com and verify it live.
-
-### 5. Server (what it is, for the record)
-- Yes, packs need a server and an update system — that is this build.
-  The server is mem20.com on Jesse's jnet1 (already running, no new
-  service or cost): static `.pck` files + `manifest.json` behind the
-  existing web server. The in-game updater is the manifest check above.
-  Core APK updates still come the way they do now (sideload link).
+### Phase 4 — Targeted texture downscale (largest first)
+- From the Phase 3 data, take the largest remaining textures and
+  downscale selectively (2K → 1K first; 512 only where the texture is
+  distant/background). Record per-texture before/after sizes.
+- Do NOT downscale hero/close-up textures (Sanremo, boss, player-facing
+  props) without noting it in the report. Originals stay recoverable in
+  git history — the downscale is a committed change, not a deletion.
+- Headless load check after every downscaled texture; Jesse playtests
+  visuals.
 
 ## Tests (must all pass, 0 failed)
-- New `tests/pack_test.gd` covering: manifest parsing (valid + malformed),
-  version comparison (newer / same / older), sha256 verification (good +
-  tampered), entry gating (tower/track entry blocked without the pack,
-  allowed once the pack is loaded), and pack loading (build both packs,
-  load them headless, instantiate a tower resource and a track resource
-  from their `res://` paths).
-- Run the FULL suite (19 suites at v1.23.0, plus the new pack checks) with
+- Run the FULL suite (19 suites at v1.23.0) with
   `timeout 180 <godot> --headless --path . --script res://tests/<name>_test.gd`
-  for every suite. All 0 failed. Record per-suite counts in the report.
+  for every suite, AFTER the final phase. All 0 failed. Record per-suite
+  counts in the report.
+- New checks: the 10 sample textures import as VRAM (record `.ctex`
+  before/after); every downscaled texture loads headless; no removed
+  asset is referenced anywhere (grep the audit list against the repo).
 
 ## Export + verify (you build AND export the APK yourself)
 - Reassemble the export templates from the repo's `export-templates/`
@@ -112,32 +96,29 @@ pack, the track gets its own pack.
   the export with `tools/run_zcorpse_export.py` (read it first for its env
   vars: `GODOT_BIN`, `JAVA_HOME`, `ANDROID_SDK_ROOT`, `ZCORPSE_OUT_APK`),
   and verify the APK yourself with `aapt2 dump badging` (versionCode 26→27,
-  versionName 1.24.0, byte size). Record the exact commands and their output
-  in the report, including the core APK size vs the 509,452,602-byte baseline
-  and both `.pck` sizes.
-- Build both packs with your new script and verify they load: headless run
-  that loads each pack and instantiates one resource from it. Record the
-  commands and output.
-- Do NOT fake an APK or a pack. If the export or pack build fails, write
-  `docs/handoff/packs-BLOCKED.md` instead of the report, with the exact
-  failure, and stop.
+  versionName 1.24.0, byte size).
+- Export and record the APK size AFTER EACH PHASE (sample, rollout, audit,
+  downscale) — the per-phase numbers are the point of this build. If any
+  phase's export fails, write `docs/handoff/size-fixes-BLOCKED.md` with the
+  exact failure and stop.
+- Do NOT fake an APK. If the export fails, write BLOCKED, not a report.
 
 ## Done means
-1. Tower and track each have their own pack; core APK is smaller than the
-   509,452,602-byte baseline; shared files are not duplicated.
-2. Entering the tower or track downloads (or loads) the right pack, verifies
-   it, and plays; missing pack + offline blocks entry cleanly; core game
-   plays with no packs.
-3. Manifest check on launch updates stale packs.
-4. All 19 suites + new pack checks pass, 0 failed.
-5. Version bumped (`export_presets.cfg`); core APK exported by you and
-   `aapt2`-verified; both packs built and load-verified by you; Playto
-   re-verifies after you push.
-6. Committed and pushed to `origin/main`.
-7. Handoff report at `docs/handoff/packs-report.md`: the per-pack file
-   lists, core APK size, both pack sizes, the manifest schema + deploy
-   layout, the pack-manager behaviour, per-suite test counts, and the exact
-   commands. If stuck, `docs/handoff/packs-BLOCKED.md`.
+1. Phase 1 sample measured honestly; rollout only if it proves out.
+2. Unused assets cut only where the audit proves them unused, with the
+   audit list in the report.
+3. Largest textures downscaled selectively, per-texture sizes recorded.
+4. APK is smaller than the 509,452,602-byte baseline, with the per-phase
+   sizes recorded; if it is not smaller, the report says so plainly.
+5. All 19 suites pass, 0 failed.
+6. Version bumped (`export_presets.cfg`); APK exported by you and
+   `aapt2`-verified; Playto re-verifies after you push.
+7. Committed and pushed to `origin/main`.
+8. Handoff report at `docs/handoff/size-fixes-report.md`: per-phase APK
+   sizes with exact `aapt2` output, the sample `.ctex` before/after, the
+   audit list (kept vs removed), the downscale list, per-suite test
+   counts, and anything not done. If stuck,
+   `docs/handoff/size-fixes-BLOCKED.md`.
 
 ## Rules
 - Read the code before you change it. Never guess a function name or a file path.
