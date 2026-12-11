@@ -78,6 +78,17 @@ var _roof_cleared := false
 var _tower_def: Dictionary = {}
 var _tower_floor := 1
 var _prompt_action := ""
+
+# Drivable car (v1.21.0, track only)
+var _track_car: CharacterBody3D = null
+var _driving := false
+var _car_speed := 0.0
+var _car_yaw := 0.0
+const CAR_MAX_SPEED := 18.0
+const CAR_ACCEL := 10.0
+const CAR_BRAKE := 14.0
+const CAR_FRICTION := 4.0
+const CAR_TURN_RATE := 1.8
 var _interact_pressed := false
 
 # HUD / input state.
@@ -194,13 +205,13 @@ func _ready() -> void:
 		_spawn_tower_floor()
 		_show_banner("OPENCODE INC — FLOOR %d" % _tower_floor)
 	elif String(level["layout"]) == "track":
-		# Race track course (v1.16.0): entered on foot from town. Driving
-		# is locked in this build — no drivable vehicle/physics/car select.
+		# Race track course (v1.16.0 base, v1.21.0 drivable car).
+		# Driving is on the track course only (no town driving, no carjacking).
 		state = "track"
 		score = 0
 		kills = 0
 		wave = 1
-		_show_banner("RACE TRACK — DRIVING LOCKED")
+		_show_banner("RACE TRACK — DRIVE THE SANREMO")
 	elif String(level["layout"]) == "roof":
 		# Roof boss arena (v1.18.0): OpenClaw final fight.
 		state = "roof"
@@ -2402,10 +2413,10 @@ func _roam_tick(delta: float) -> void:
 		_show_prompt("ENTER OPENCODE INC — FLOOR %d  [E]" % next_floor, "enter_tower")
 	elif _prompt_action == "enter_tower":
 		_hide_prompt()
-	# Race track entry (v1.16.0): on-foot course entry. Driving locked.
+	# Race track entry (v1.16.0/1.21.0): course entry; Sanremo is drivable on track.
 	var track_entry := TOWN_TRACK_POS + Vector3(0, 0, -10.0)
 	if player != null and player.global_position.distance_to(track_entry) < TowerData.DOOR_RANGE:
-		_show_prompt("RACE TRACK — ENTER  [E]  (DRIVING LOCKED)", "enter_track")
+		_show_prompt("RACE TRACK — ENTER  [E]  (DRIVE THE SANREMO)", "enter_track")
 	elif _prompt_action == "enter_track":
 		_hide_prompt()
 
@@ -2535,17 +2546,147 @@ func _enter_track() -> void:
 func _exit_track() -> void:
 	if state != "track":
 		return
+	if _driving:
+		_exit_car()
 	GameSave.launch_level = Levels.TOWN_INDEX
 	GameSave.launch_run = {}
 	_fade_out_and_change_scene()
 
 
+func _build_track_car(pos: Vector3) -> void:
+	var car := CharacterBody3D.new()
+	car.name = "TrackCar"
+	car.position = pos + Vector3(0, 0.05, 0)
+	car.rotation.y = 0.0
+	add_child(car)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.9, 1.2, 4.3)
+	col.shape = shape
+	col.position = Vector3(0, 0.6, 0)
+	car.add_child(col)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	car.add_child(visual)
+	var glb := _kilnz_instance("res://models/swap/sanremo_70.glb", visual, Vector3.ZERO)
+	if glb != null:
+		glb.name = "Sanremo"
+		# Model length is along X (real-world). Rotate so front faces car local -Z.
+		glb.rotation.y = PI / 2.0
+	_track_car = car
+	_car_yaw = car.rotation.y
+	_car_speed = 0.0
+	_driving = false
+
+
+func _enter_car() -> void:
+	if state != "track" or _driving or _track_car == null or player == null:
+		return
+	_driving = true
+	_car_speed = 0.0
+	_car_yaw = _track_car.rotation.y
+	player.visible = false
+	player.velocity = Vector3.ZERO
+	player.want_fire = false
+	player.touch_move = Vector2.ZERO
+	player.set_physics_process(false)
+	player.set_process(false)
+	player.collision_layer = 0
+	player.collision_mask = 0
+	player.global_position = Vector3(0, -100, 0)
+	_hide_prompt()
+	_show_banner("DRIVING — WASD DRIVE  E EXIT")
+
+
+func _exit_car() -> void:
+	if not _driving or player == null:
+		return
+	_driving = false
+	_car_speed = 0.0
+	var exit_pos := Vector3(2.5, 0.2, 0.0)
+	if _track_car != null:
+		exit_pos = _track_car.global_position + _track_car.global_transform.basis.x * 2.5
+		exit_pos.y = 0.2
+	player.global_position = exit_pos
+	player.velocity = Vector3.ZERO
+	player.collision_layer = 1
+	player.collision_mask = 1
+	player.visible = true
+	player.set_physics_process(true)
+	player.set_process(true)
+	_hide_prompt()
+
+
+func _drive_car(delta: float) -> void:
+	if not _driving or _track_car == null:
+		return
+	var accel_input := 0.0
+	if Input.is_action_pressed("move_forward"):
+		accel_input += 1.0
+	if Input.is_action_pressed("move_back"):
+		accel_input -= 1.0
+	var steer_input := 0.0
+	if Input.is_action_pressed("move_left"):
+		steer_input += 1.0
+	if Input.is_action_pressed("move_right"):
+		steer_input -= 1.0
+
+	if accel_input > 0.0:
+		_car_speed = move_toward(_car_speed, CAR_MAX_SPEED, CAR_ACCEL * delta)
+	elif accel_input < 0.0:
+		if _car_speed > 0.5:
+			_car_speed = move_toward(_car_speed, 0.0, CAR_BRAKE * delta)
+		else:
+			_car_speed = move_toward(_car_speed, -CAR_MAX_SPEED * 0.45, CAR_ACCEL * 0.7 * delta)
+	else:
+		_car_speed = move_toward(_car_speed, 0.0, CAR_FRICTION * delta)
+
+	if absf(_car_speed) > 0.2:
+		var turn_factor := clampf(absf(_car_speed) / CAR_MAX_SPEED, 0.25, 1.0)
+		var dir_sign := 1.0 if _car_speed >= 0.0 else -1.0
+		_car_yaw += steer_input * CAR_TURN_RATE * turn_factor * dir_sign * delta
+
+	_track_car.rotation.y = _car_yaw
+	var forward := Vector3(-sin(_car_yaw), 0, -cos(_car_yaw))
+	var motion := forward * _car_speed * delta
+	var col := _track_car.move_and_collide(motion)
+	if col != null:
+		# Arcade collision: stop dead on impact.
+		_car_speed = 0.0
+	# Keep car inside track bounds.
+	var h: float = arena_half - 2.0
+	_track_car.global_position.x = clampf(_track_car.global_position.x, -h, h)
+	_track_car.global_position.z = clampf(_track_car.global_position.z, -h, h)
+	_track_car.global_position.y = 0.05
+
+	# Keep player out of the way (collision disabled) while driving.
+	player.velocity = Vector3.ZERO
+
+	# Camera follow behind car.
+	var cam := player.camera
+	var cam_target := _track_car.global_position + Vector3(0, 3.2, 0) + forward * -7.5
+	cam.global_position = cam.global_position.lerp(cam_target, minf(1.0, delta * 5.0))
+	var look_at := _track_car.global_position + Vector3(0, 1.0, 0) + forward * 6.0
+	cam.look_at(look_at, Vector3.UP)
+	# Keep player yaw aligned for clean exit/camera.
+	player.yaw = _car_yaw
+
+
 func _track_tick(delta: float) -> void:
-	# On-foot only in this build. Driving locked.
+	if player == null:
+		return
+	if _driving:
+		_drive_car(delta)
+		_show_prompt("EXIT CAR  [E]", "exit_car")
+		return
 	var exit_pos := Vector3(0, 0, arena_half - 2.0)
-	if player != null and player.global_position.distance_to(exit_pos) < TowerData.DOOR_RANGE:
-		_show_prompt("LEAVE TRACK  [E]  (DRIVING ARRIVES WITH CAR BUILD)", "exit_track")
-	elif _prompt_action == "exit_track":
+	# Enter car prompt takes priority when near car.
+	if _track_car != null and player.global_position.distance_to(_track_car.global_position) < 3.0:
+		_show_prompt("DRIVE SANREMO  [E]  (WASD drive, E exit)", "enter_car")
+		return
+	if player.global_position.distance_to(exit_pos) < TowerData.DOOR_RANGE:
+		_show_prompt("LEAVE TRACK  [E]", "exit_track")
+	elif _prompt_action == "exit_track" or _prompt_action == "enter_car":
 		_hide_prompt()
 
 
@@ -2678,8 +2819,8 @@ func _roof_tick(_delta: float) -> void:
 
 
 func _build_track_course() -> void:
-	# Drivable course (v1.16.0): own larger space, entered on foot.
-	# Driving/vehicle/physics are LOCKED in this build.
+	# Drivable course (v1.16.0 base, v1.21.0 drivable car): own larger space.
+	# Car is drivable on this course only (arcade handling). No town driving.
 	var h := arena_half
 	var ground_mat := _mat(Color(0.16, 0.18, 0.14))
 	_box(self, Vector3(h * 2, 0.2, h * 2), Vector3(0, 0.05, 0), ground_mat, false)
@@ -2691,7 +2832,7 @@ func _build_track_course() -> void:
 	_box(self, Vector3(0.4, 2.0, h * 2), Vector3(h, 1.0, 0), wall_mat, true)
 
 	var sign := Label3D.new()
-	sign.text = "RACE TRACK — DRIVING LOCKED\nDRIVING ARRIVES WITH THE CAR BUILD"
+	sign.text = "RACE TRACK\nDRIVE THE SANREMO"
 	sign.font_size = 96
 	sign.pixel_size = 0.01
 	sign.position = Vector3(0, 4.0, -10)
@@ -2745,7 +2886,7 @@ func _build_track_course() -> void:
 		cone2.name = "TrackCone2"
 	# Entry marker near south end.
 	var entry_sign := Label3D.new()
-	entry_sign.text = "COURSE ENTRY (ON FOOT)"
+	entry_sign.text = "COURSE ENTRY — WALK IN, DRIVE THE SANREMO"
 	entry_sign.font_size = 64
 	entry_sign.pixel_size = 0.01
 	entry_sign.position = Vector3(0, 2.5, h - 3.0)
@@ -2754,6 +2895,22 @@ func _build_track_course() -> void:
 	# Lights
 	for lp in [Vector3(-20, 6, -20), Vector3(20, 6, -20), Vector3(-20, 6, 20), Vector3(20, 6, 20), Vector3(0, 6, 0)]:
 		_porch_lights.append(_light(self, lp, Color(1.0, 0.95, 0.85), 2.0, 30.0))
+	# Simple collision for placed track props (walls already collide).
+	for pc in [
+		{"pos": Vector3(0, 0, 8), "size": Vector3(3.0, 2.0, 1.0)},
+		{"pos": Vector3(0, 0, 20), "size": Vector3(2.0, 2.5, 1.2)},
+		{"pos": Vector3(3.5, 0, 20), "size": Vector3(1.0, 1.0, 1.0)},
+		{"pos": Vector3(-3.5, 0, 20), "size": Vector3(1.0, 1.0, 1.0)},
+		{"pos": Vector3(2.0, 0, 14), "size": Vector3(0.5, 0.8, 0.5)},
+		{"pos": Vector3(-2.0, 0, 14), "size": Vector3(0.5, 0.8, 0.5)},
+	]:
+		var pd: Dictionary = pc
+		var ppos: Vector3 = pd["pos"]
+		var psz: Vector3 = pd["size"]
+		var pcol := _box(self, psz, ppos + Vector3(0, psz.y / 2.0, 0), _mat(Color(0.2, 0.2, 0.2)), true)
+		pcol.mesh = null
+	# Drivable Sanremo (v1.21.0) — track course only.
+	_build_track_car(Vector3(3.0, 0.0, 24.0))
 
 
 func _fade_out_and_change_scene() -> void:
@@ -2798,6 +2955,10 @@ func _do_prompt_action() -> void:
 			_enter_track()
 		"exit_track":
 			_exit_track()
+		"enter_car":
+			_enter_car()
+		"exit_car":
+			_exit_car()
 		"enter_roof":
 			_enter_roof()
 		"roof_stairs":

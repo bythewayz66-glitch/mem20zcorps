@@ -123,13 +123,9 @@ func _init() -> void:
 	town.player.position = entry
 	town._roam_tick(0.1)
 	_check("track entry prompt shows on foot", town._prompt_label.visible)
-	_check("track prompt mentions driving locked", town._prompt_label.text.to_upper().find("DRIVING LOCKED") != -1)
+	_check("track prompt no longer says driving locked", town._prompt_label.text.to_upper().find("DRIVING LOCKED") == -1)
+	_check("track prompt mentions sanremo/drive", town._prompt_label.text.to_upper().find("DRIVE") != -1 or town._prompt_label.text.to_upper().find("SANREMO") != -1)
 	_check("track prompt action is enter_track", town._prompt_action == "enter_track")
-	# No car/driving code paths active on Game.
-	_check("no enter_vehicle method", not town.has_method("enter_vehicle"))
-	_check("no exit_vehicle method", not town.has_method("exit_vehicle"))
-	_check("no driving state property used", not ("driving" in town))
-	_check("no vehicle node property used", not ("vehicle" in town))
 	town.queue_free()
 	await process_frame
 
@@ -143,14 +139,14 @@ func _init() -> void:
 	_check("track boots in track state", track.state == "track")
 	_check("track level is on foot (player exists)", track.player != null)
 	_check("track has no zombies", track.zombies.is_empty())
-	_check("track banner/locked prompt was shown", track._banner.text.find("DRIVING LOCKED") != -1 or track._wave_label.text.find("Race Track") != -1)
+	_check("track banner no longer says driving locked", track._banner.text.to_upper().find("DRIVING LOCKED") == -1)
 
 	# Exit prompt visible near south edge.
 	var exit_pos := Vector3(0, 0, track.arena_half - 2.0)
 	track.player.position = exit_pos
 	track._track_tick(0.1)
 	_check("track exit prompt shows", track._prompt_label.visible)
-	_check("track exit prompt mentions driving locked/car build", track._prompt_label.text.to_upper().find("DRIVING") != -1)
+	_check("track exit prompt no longer says driving locked", track._prompt_label.text.to_upper().find("DRIVING LOCKED") == -1)
 	_check("track exit action is exit_track", track._prompt_action == "exit_track")
 
 	# Course pieces present in scene.
