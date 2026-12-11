@@ -369,3 +369,11 @@ Fence screenshot: zombie halfway through the fence rails.
 Night wave screenshot: first-person arm floats detached, fist in
 the air, gun not gripped (A6 evidence — per-weapon grip must fix
 this). Zombie collision must respect fences/barriers.
+
+### P8. Grass (Jesse, Dec 11, 2026)
+Add grass. Real grass coverage on lots, yards, and ground that
+isn't road/sidewalk — not flat green paint: instanced grass
+blades/tufts (MultiMesh or equivalent, phone-performance-safe)
+with wind sway if it stays cheap. The empty dark lots in P5
+become grassy ground. Verify frame cost on phone-class hardware
+assumptions and report the instance count.
