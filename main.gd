@@ -11,7 +11,7 @@ const COL_GREEN_DIM := Color("7ac74f")
 const COL_TEXT := Color("e8f5d8")
 const COL_MUTED := Color("9db38a")
 const COL_GOLD := Color(1.0, 0.78, 0.15)
-const BASE_VERSION := "1.28.0"
+const BASE_VERSION := "1.28.1"
 
 var _continue_btn: Button
 var _roam_btn: Button
@@ -38,7 +38,7 @@ func _ready() -> void:
 	GameOptions.apply()
 	# Load active core update slot at startup (safe point). Rolls back on failure.
 	var update_state := PackManager.load_update_state()
-	var load_result := PackManager.load_active_core_update(update_state)
+	var load_result := PackManager.load_active_core_update(update_state, _installed_apk_version_code())
 	update_state = PackManager.load_update_state()
 	if bool(load_result.get("rolled_back", false)):
 		# Show after UI is built; store message.
@@ -237,7 +237,7 @@ func _on_manifest_completed(result: int, response_code: int, _headers: PackedStr
 	if not PackManager.min_apk_version_ok(_min_apk_version, _installed_apk_version_code()):
 		_update_status.text = "This update needs the new app install."
 		return
-	if not PackManager.core_update_available(_core_entry, state):
+	if not PackManager.core_update_available(_core_entry, state, _installed_apk_version_code()):
 		_update_status.text = "Game is up to date."; _update_status.add_theme_color_override("font_color", Color("9db38a"))
 		return
 	# Download to inactive slot in background.
@@ -251,8 +251,8 @@ func _installed_apk_version_code() -> int:
 	# 1.26.1/1.27.0, so the min_apk gate silently blocked the first
 	# real A/B update on Jesse's phone (Dec 11, 2026).
 	# update_system_test asserts this matches export_presets.cfg.
-	# v1.28.0 = 34.
-	return 34
+	# v1.28.1 = 35.
+	return 35
 
 
 func _start_core_download() -> void:
@@ -329,7 +329,7 @@ func _apply_downloaded_update() -> void:
 		return
 	# Apply at safe point: load pack then reload title scene (no app restart).
 	state = PackManager.load_update_state()
-	var load_result := PackManager.load_active_core_update(state)
+	var load_result := PackManager.load_active_core_update(state, _installed_apk_version_code())
 	if not bool(load_result.get("ok", false)) and str(load_result.get("error", "")) != "no active update slot":
 		_update_status.text = "Update rolled back: %s" % str(load_result.get("error", "load failed"))
 		_update_version_label()

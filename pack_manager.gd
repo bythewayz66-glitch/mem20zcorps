@@ -487,10 +487,14 @@ static func parse_core_manifest(text: String) -> Dictionary:
 	out["ok"] = true
 	return out
 
-static func core_update_available(core_entry: Dictionary, state: Dictionary) -> bool:
+static func core_update_available(core_entry: Dictionary, state: Dictionary, installed_apk_version: int = 0) -> bool:
 	if core_entry.is_empty():
 		return false
 	var ver := int(core_entry.get("version", 0))
+	# A pack at or below the installed APK version is stale, never an
+	# update (1.28.1 hotfix: manifest core v33 was offered to APK 34).
+	if installed_apk_version > 0 and ver <= installed_apk_version:
+		return false
 	var active := str(state.get("active_slot", ""))
 	if active != SLOT_A and active != SLOT_B:
 		return ver > 0
@@ -605,6 +609,11 @@ static func reload_resources_from_list(paths: Array) -> Dictionary:
 		var p := str(item)
 		if p == "" or not p.begins_with("res://"):
 			continue
+		# Never reload the executing title script (1.28.1 hotfix: reloading
+		# source main.gd over the compiled one crashed the title screen).
+		# The scene reload after apply picks the pack version up safely.
+		if p == "res://main.gd":
+			continue
 		if not ResourceLoader.exists(p):
 			out["missing"].append(p)
 			continue
@@ -617,7 +626,7 @@ static func reload_resources_from_list(paths: Array) -> Dictionary:
 	return out
 
 
-static func load_active_core_update(state: Dictionary) -> Dictionary:
+static func load_active_core_update(state: Dictionary, installed_apk_version: int = 0) -> Dictionary:
 	# Loads the active slot pack. If it fails, rolls back to last_good_slot.
 	# Returns {ok,error,slot,rolled_back,version,reloaded}
 	var out := {"ok": false, "error": "", "slot": "", "rolled_back": false, "version": 0, "reloaded": []}
@@ -631,6 +640,16 @@ static func load_active_core_update(state: Dictionary) -> Dictionary:
 	var path := str(active_info.get("path", slot_path(active)))
 	var sha := str(active_info.get("sha256", ""))
 	var version := int(active_info.get("version", 0))
+	# Stale pack guard (1.28.1 hotfix): a pack at or below the installed
+	# APK version must never mount over the newer APK. Clear the slot
+	# pointer and run the base game.
+	if installed_apk_version > 0 and version <= installed_apk_version:
+		state["active_slot"] = ""
+		save_update_state(state)
+		out["ok"] = true
+		out["error"] = "stale core pack ignored (pack v%d <= apk %d)" % [version, installed_apk_version]
+		out["version"] = version
+		return out
 	if not FileAccess.file_exists(path):
 		return _rollback_core_update(state, "active update file missing")
 	if not verify_sha256(path, sha):

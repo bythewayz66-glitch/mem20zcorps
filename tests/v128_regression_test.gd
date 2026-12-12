@@ -39,7 +39,7 @@ func _initialize() -> void:
 	_check(FileAccess.file_exists("res://docs/MODEL_CREDITS_1.28.md"), "model credits file exists")
 	# BASE_VERSION sync
 	var main_txt = FileAccess.get_file_as_string("res://main.gd")
-	_check(main_txt.find('BASE_VERSION := "1.28.0"') != -1, "BASE_VERSION is 1.28.0")
-	_check(main_txt.find('return 34') != -1, "APK code returns 34")
+	_check(main_txt.find('BASE_VERSION := "1.28.1"') != -1, "BASE_VERSION is 1.28.1")
+	_check(main_txt.find('return 35') != -1, "APK code returns 35")
 	print("v128_regression_test: all checks passed")
 	quit(0)
