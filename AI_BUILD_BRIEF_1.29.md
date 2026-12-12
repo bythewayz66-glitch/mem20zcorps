@@ -74,6 +74,16 @@ Fix ALL of these; report each one individually with evidence.
     the button beneath it. No overlapping HUD elements.
 14. **CAR LOCKED banner never leaves.** Show it when relevant
     (near a car / on attempt), not permanently.
+15. **Tower pack won't download** (Jesse, Dec 12 ~16:26 MST, after
+    go-ahead). At the Opencode tower entrance the game shows
+    "TOWER PACK NOT DOWNLOADED — CONNECT TO DOWNLOAD" and never
+    downloads. Playto verified live Dec 12: manifest at
+    mem20.com/zcorpse/packs/manifest.json serves, tower pack URL
+    (GitHub release v1.25.1/tower.pck, 19,290,496 bytes) returns
+    200. So the failure is in-game: download not triggered, or
+    failing silently (redirect handling? sha256? no retry/error
+    surfaced). Fix the download path end-to-end and surface real
+    progress/errors to the player. Same check for the track pack.
 
 ## 2. Map waypoint helper (Jesse feature, Dec 12)
 Tap/click a location on the map (minimap) and get a helper to lead
