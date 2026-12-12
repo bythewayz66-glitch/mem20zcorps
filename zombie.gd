@@ -47,6 +47,9 @@ var _leg_l: MeshInstance3D
 var _leg_r: MeshInstance3D
 var _torso_mat: StandardMaterial3D
 var _skin_mat: StandardMaterial3D
+var _anim_model: Node3D = null
+var _anim_player: AnimationPlayer = null
+var _anim_kind := ""
 
 
 func _ready() -> void:
@@ -54,6 +57,27 @@ func _ready() -> void:
 	_walk_phase = _rng.randf() * TAU
 	_groan_cd = _rng.randf_range(1.0, 6.0)
 	_build_model()
+
+
+func _find_anim(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n as AnimationPlayer
+	for c in n.get_children():
+		var found := _find_anim(c)
+		if found != null:
+			return found
+	return null
+
+
+func _play_anim(kind: String) -> void:
+	if _anim_player == null or not is_instance_valid(_anim_player):
+		return
+	var pick: Dictionary = get_meta("_anim_clips", {}) as Dictionary
+	var aname := String(pick.get(kind, ""))
+	if aname == "" or not _anim_player.has_animation(aname):
+		return
+	if _anim_player.current_animation != aname:
+		_anim_player.play(aname)
 
 
 func _box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
@@ -148,6 +172,35 @@ func _build_model() -> void:
 	_leg_r = _box(Vector3(0.22, 0.68, 0.24), Vector3(0.16, 0.34, 0), pants_mat)
 	_leg_r.mesh = null
 	_kilnz_part("res://models/zombie-leg.glb", _leg_r, null, {})
+	# A12: animated early-content zombie models (visual only; logic unchanged).
+	# zombie-animated.glb: Idle/Walk/Attack/Death. zombie-melee: idle/move/melee attack/lunge.
+	var choices := [
+		{"path":"res://models/zombie-animated.glb","scale":0.01,"rot":PI,"kind":"animated","idle":"Idle","walk":"Walk","attack":"Attack","death":"Death"},
+		{"path":"res://models/zombie-melee/scene.gltf","scale":0.01,"rot":PI,"kind":"melee","idle":"idle","walk":"move","attack":"melee attack","death":"idle"},
+	]
+	var pick: Dictionary = choices[_rng.randi_range(0, choices.size() - 1)]
+	var ps := load(String(pick["path"])) as PackedScene
+	if ps != null:
+		_anim_kind = String(pick.get("kind",""))
+		_anim_model = ps.instantiate() as Node3D
+		_anim_model.scale = Vector3(float(pick["scale"]), float(pick["scale"]), float(pick["scale"]))
+		_anim_model.rotation.y = float(pick.get("rot", PI))
+		add_child(_anim_model)
+		_anim_player = _find_anim(_anim_model)
+		if _anim_player != null:
+			var idle := String(pick.get("idle",""))
+			if idle != "" and _anim_player.has_animation(idle):
+				_anim_player.play(idle)
+			elif _anim_player.get_animation_list().size() > 0:
+				_anim_player.play(_anim_player.get_animation_list()[0])
+		# Hide primitive parts when animated model is present.
+		_torso.visible = false
+		_head.visible = false
+		_arm_l.visible = false
+		_arm_r.visible = false
+		_leg_l.visible = false
+		_leg_r.visible = false
+		set_meta("_anim_clips", pick)
 
 
 func setup(p_hp: float, p_speed: float, p_damage: float, p_score: int, p_tokens: int) -> void:
@@ -215,6 +268,8 @@ func make_monster() -> void:
 	for n in [_torso, _head, _arm_l, _arm_r, _leg_l, _leg_r]:
 		if n != null:
 			n.visible = false
+	if _anim_model != null:
+		_anim_model.visible = false
 	# Hide eye spheres (direct children added in _build_model).
 	for c in get_children():
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh is SphereMesh:
@@ -261,6 +316,7 @@ func die() -> void:
 	state = "dying"
 	alive = false
 	_dying_t = 0.0
+	_play_anim("death")
 	died.emit(self)
 
 
@@ -342,12 +398,14 @@ func _process(delta: float) -> void:
 	global_position = final_pos
 	rotation.y = atan2(dir.x, dir.z)
 	_walk_phase += delta * speed * 3.2
+	_play_anim("walk")
 	var swing := sin(_walk_phase) * 0.45
-	_leg_l.rotation.x = swing
-	_leg_r.rotation.x = -swing * 0.8
-	_arm_l.rotation.x = -0.25 + sin(_walk_phase * 0.5) * 0.08
-	_arm_r.rotation.x = -0.35 + cos(_walk_phase * 0.5) * 0.08
-	position.y = 0.03 * absf(sin(_walk_phase))
+	if _anim_model == null:
+		_leg_l.rotation.x = swing
+		_leg_r.rotation.x = -swing * 0.8
+		_arm_l.rotation.x = -0.25 + sin(_walk_phase * 0.5) * 0.08
+		_arm_r.rotation.x = -0.35 + cos(_walk_phase * 0.5) * 0.08
+		position.y = 0.03 * absf(sin(_walk_phase))
 
 
 func _attack_fence(delta: float) -> void:
@@ -374,8 +432,10 @@ func _attack_fence(delta: float) -> void:
 	if dir.length() > 0.01:
 		rotation.y = atan2(dir.x, dir.z)
 	_walk_phase += delta * 6.0
-	_arm_l.rotation.x = -0.25 + sin(_walk_phase) * 0.35
-	_arm_r.rotation.x = -0.35 + cos(_walk_phase) * 0.35
+	_play_anim("attack")
+	if _anim_model == null:
+		_arm_l.rotation.x = -0.25 + sin(_walk_phase) * 0.35
+		_arm_r.rotation.x = -0.35 + cos(_walk_phase) * 0.35
 	if _attack_cd <= 0.0:
 		_attack_cd = 0.8
 		game.damage_fence_segment(_target_segment, 12.0)

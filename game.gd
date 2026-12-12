@@ -133,6 +133,15 @@ var _ammo_label: Label
 var _weapon_label: Label
 var _banner: Label
 var _banner_t := 0.0
+# v1.28.0 KZED 104.7 radio + Dialogue Batch 2
+var _radio_on := true
+var _radio_idx := 0
+var _radio_t := 0.0
+var _radio_label: Label = null
+var _radio_toggle_btn: Button = null
+var _dialogue_seen: Dictionary = {}
+var _dialogue_cooldowns: Dictionary = {}
+var _radio_key_down := false
 var _boss_box: VBoxContainer
 var _boss_label: Label
 var _boss_bar: ProgressBar
@@ -235,6 +244,7 @@ func _ready() -> void:
 		wave = 1
 		_spawn_tower_floor()
 		_show_banner("OPENCODE INC — FLOOR %d" % _tower_floor)
+		_say_dialogue("tw-2-0%d" % clampi(_tower_floor,1,5), true)
 	elif String(level["layout"]) == "track":
 		# Race track course (v1.16.0 base, v1.21.0 drivable car).
 		# Driving is on the track course only (no town driving, no carjacking).
@@ -243,6 +253,7 @@ func _ready() -> void:
 		kills = 0
 		wave = 1
 		_show_banner("RACE TRACK — DRIVE THE SANREMO")
+		_say_dialogue("tr-2-01", true)
 	elif String(level["layout"]) == "roof":
 		# Roof boss arena (v1.18.0): OpenClaw final fight.
 		state = "roof"
@@ -253,6 +264,8 @@ func _ready() -> void:
 		if not _roof_cleared:
 			_spawn_openclaw_boss()
 			_show_banner("OPENCLAW — ROOF BOSS")
+			_say_dialogue("tw-2-06", true)
+			_say_dialogue("oc-2-01", true)
 			_show_cutscene("OPENCLAW — THE TOWER'S FINAL BOSS")
 		else:
 			_show_banner("ROOF — OPENCLAW DEFEATED")
@@ -516,7 +529,10 @@ func _ground_mat_for_level() -> Material:
 func _build_arena() -> void:
 	var layout: String = level["layout"]
 	var ground_mat := _ground_mat_for_level()
-	var ground := _box(self, Vector3(arena_half * 2 + 30, 1, arena_half * 2 + 30), Vector3(0, -0.5, 0), ground_mat, true)
+	var ground_size := arena_half * 2 + 30
+	if layout == "town":
+		ground_size = arena_half * 2 + 260
+	var ground := _box(self, Vector3(ground_size, 1, ground_size), Vector3(0, -0.5, 0), ground_mat, true)
 	ground.name = "Ground"
 	if bool(level["fence"]):
 		_build_fence()
@@ -603,6 +619,7 @@ func _build_fence() -> void:
 
 func _build_shack(pos: Vector3) -> Node3D:
 	var shack := Node3D.new()
+	shack.name = "Shack"
 	shack.position = pos
 	add_child(shack)
 	var wall_mat := _mat(Color(0.42, 0.30, 0.18))
@@ -622,7 +639,11 @@ func _build_shack(pos: Vector3) -> Node3D:
 	bw5.mesh = null
 	var bw6 := _box(shack, Vector3(2.8, 1.6, 0.3), Vector3(0, 3.4, 3), wall_mat, true)
 	bw6.mesh = null
-	_kilnz_instance("res://models/shack.glb", shack, Vector3.ZERO)
+	# A12: staged cabin shack swap (visual). Collision boxes remain.
+	_kilnz_instance("res://models/shack-cabin.glb", shack, Vector3.ZERO)
+	var furn := _kilnz_instance("res://models/shack-furniture.glb", shack, Vector3(0, 0, 0))
+	if furn != null:
+		furn.scale = Vector3(0.8, 0.8, 0.8)
 	# Warm windows.
 	var win_mat := _mat(Color(1.0, 0.75, 0.35), 0.4, 0.0, Color(1.0, 0.65, 0.25), 1.6)
 	_box(shack, Vector3(1.4, 1.2, 0.1), Vector3(-2.7, 2.4, 3.16), win_mat, false)
@@ -650,6 +671,10 @@ func _build_interior() -> void:
 	_box(self, Vector3(h - 1.2, 4.0, 0.4), Vector3(-(h + 1.2) / 2.0, 2.0, h), wall_mat, true)
 	_box(self, Vector3(h - 1.2, 4.0, 0.4), Vector3((h + 1.2) / 2.0, 2.0, h), wall_mat, true)
 	_box(self, Vector3(2.4, 1.4, 0.4), Vector3(0, 3.3, h), wall_mat, true)
+	# A12: staged interior furniture visual.
+	var furn := _kilnz_instance("res://models/shack-furniture.glb", self, Vector3(0, 0, 0))
+	if furn != null:
+		furn.scale = Vector3(1.0, 1.0, 1.0)
 	# Furniture: couch, table, counter with bongs, rug, lamps.
 	var couch_mat := _mat(Color(0.25, 0.30, 0.22))
 	_box(self, Vector3(3.4, 0.9, 1.2), Vector3(-6, 0.45, -6), couch_mat, true)
@@ -1582,6 +1607,7 @@ func _build_town() -> void:
 	# Sidewalk concrete + the v1.12.0 model swap (standalone, cops, clouds).
 	_build_sidewalks()
 	_build_swap()
+	_build_grass()
 
 
 # One road segment as a flat rotated strip between two map points,
@@ -1674,6 +1700,9 @@ func _build_swap() -> void:
 		var pos: Vector3 = sd["pos"]
 		var kind := String(sd["kind"])
 		var model := String(sd["model"])
+		# P1: rail is rebuilt from TownReal.RAILWAYS for continuous alignment.
+		if kind == "rail":
+			continue
 		if kind == "face":
 			# Wall-mounted sign (Subway logo): hang it 2.5 m up.
 			pos = Vector3(pos.x, 2.5, pos.z)
@@ -1689,13 +1718,14 @@ func _build_swap() -> void:
 			var prim := find_child("Building_%d" % int(sd["hide"]), true, false) as MeshInstance3D
 			if prim != null:
 				prim.mesh = null
-		if kind == "ground" or kind == "parked" or kind == "rail":
+		if kind == "ground" or kind == "parked":
 			# Invisible collision, sized to the rotated footprint. Flat
 			# pieces (court, h <= 0.5 m) get none — you walk onto them.
 			var h := float(sd["h"])
 			if h > 0.5:
 				var col := _box(self, Vector3(float(sd["w"]), 3.0, float(sd["d"])), pos + Vector3(0, 1.5, 0), _mat(Color(0.1, 0.1, 0.12)), true)
 				col.mesh = null
+	_build_railways()
 	# Cops patrol near their stations. They live in _cops, NOT _npcs, so
 	# the 10-NPC ambient count is untouched. Friendly (hunt zombies)
 	# while Noise < 50; hostile (hunt the player) at Noise >= 50.
@@ -1714,13 +1744,97 @@ func _build_swap() -> void:
 	_build_clouds()
 
 
-# v1.12.0: ~6 flat translucent cloud puffs over the town, drifting east
-# in _process. Town only.
+func _build_grass() -> void:
+	# P8: instanced grass tufts on town ground (not roads/sidewalks/buildings).
+	var count := 2200
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var blade := QuadMesh.new()
+	blade.size = Vector2(0.18, 0.35)
+	mm.mesh = blade
+	mm.instance_count = count
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.28, 0.55, 0.18)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 1.0
+	blade.material = mat
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261211
+	var placed := 0
+	var tries := 0
+	while placed < count and tries < count * 8:
+		tries += 1
+		var x := rng.randf_range(-arena_half - 20, arena_half + 20)
+		var z := rng.randf_range(-arena_half - 20, arena_half + 20)
+		var p := Vector3(x, 0.0, z)
+		if roam_blocked(p):
+			continue
+		# skip roads (approx: near any road segment)
+		var on_road := false
+		for s in TownReal.STREETS:
+			var st: Dictionary = s
+			var pts: Array = st["points"]
+			var w: float = float(st.get("width", 10.0)) * 0.55
+			for i in range(pts.size() - 1):
+				if _seg_dist(p, pts[i], pts[i+1]) < w:
+					on_road = true
+					break
+			if on_road:
+				break
+		if on_road:
+			continue
+		var t := Transform3D()
+		t = t.rotated(Vector3.UP, rng.randf_range(0.0, TAU))
+		var sc := rng.randf_range(0.7, 1.4)
+		t = t.scaled(Vector3(sc, rng.randf_range(0.8, 1.6), sc))
+		t.origin = Vector3(x, 0.18 * t.basis.get_scale().y, z)
+		mm.set_instance_transform(placed, t)
+		placed += 1
+	mm.instance_count = placed
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = mm
+	inst.name = "TownGrass"
+	add_child(inst)
+
+
+func _build_railways() -> void:
+	# P1: place rail segments continuously along real OSM railway polylines.
+	var seg_len := 4.0
+	for rw in TownReal.RAILWAYS:
+		var pts: Array = (rw as Dictionary).get("points", [])
+		for i in range(pts.size() - 1):
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var dir := b - a
+			dir.y = 0.0
+			var length := dir.length()
+			if length < 0.5:
+				continue
+			var steps := maxi(1, int(round(length / seg_len)))
+			for k in range(steps):
+				var t0 := float(k) / float(steps)
+				var t1 := float(k + 1) / float(steps)
+				var p0 := a.lerp(b, t0)
+				var p1 := a.lerp(b, t1)
+				var mid := (p0 + p1) * 0.5
+				var d := p1 - p0
+				d.y = 0.0
+				if d.length() < 0.1:
+					continue
+				var inst := _kilnz_instance("res://models/swap/rail_pbr_straight.glb", self, Vector3(mid.x, 0.0, mid.z))
+				if inst == null:
+					continue
+				inst.rotation.y = atan2(d.x, d.z)
+				inst.name = "Swap_rail_pbr_straight"
+
+
+# v1.12.0: cloud puffs over the town, drifting east in _process. Town only.
 func _build_clouds() -> void:
 	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(1.0, 1.0, 1.0, 0.5)
+	cm.albedo_color = Color(1.0, 1.0, 1.0, 0.35)
 	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cm.roughness = 1.0
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var crng := RandomNumberGenerator.new()
 	crng.seed = 20261208
 	for i in range(6):
@@ -1731,8 +1845,8 @@ func _build_clouds() -> void:
 		puff.mesh = sm
 		puff.material_override = cm
 		var sc := crng.randf_range(6.0, 12.0)
-		puff.scale = Vector3(sc, sc * 0.28, sc * 0.6)
-		puff.position = Vector3(crng.randf_range(-140.0, 140.0), crng.randf_range(40.0, 60.0), crng.randf_range(-140.0, 140.0))
+		puff.scale = Vector3(sc, sc * 0.18, sc * 0.55)
+		puff.position = Vector3(crng.randf_range(-140.0, 140.0), crng.randf_range(55.0, 75.0), crng.randf_range(-140.0, 140.0))
 		puff.name = "Cloud"
 		add_child(puff)
 		_clouds.append({"node": puff, "speed": crng.randf_range(0.8, 2.0)})
@@ -3475,6 +3589,11 @@ func _event_complete() -> void:
 		run["event_return"] = true
 	GameSave.launch_run = run
 	_show_banner("EVENT COMPLETE! +%d TOKENS +1 SPECIAL" % reward)
+	if String(level.get("layout","")) == "event_supply_run":
+		_say_dialogue("ev-2-05", true)
+		_say_dialogue("ev-2-06", true)
+	elif String(level.get("layout","")) == "event_lost_cache":
+		_say_dialogue("ev-2-12", true)
 	_fade_out_and_change_scene()
 
 func _maybe_show_level_tutorial() -> void:
@@ -3734,6 +3853,10 @@ func _on_zombie_died(z: Zombie) -> void:
 		_noise = minf(100.0, _noise + 6.0)
 	if z.token_min > 0:
 		var n := _rng.randi_range(z.token_min, z.token_max)
+		# A13: luck track gives small extra token chance.
+		var luck := int((save_data.get("special_upgrades", {}) as Dictionary).get("luck", 0))
+		if luck > 0 and _rng.randf() < 0.12 * float(luck):
+			n += 1
 		for i in range(n):
 			var off := Vector3(_rng.randf_range(-0.8, 0.8), 0, _rng.randf_range(-0.8, 0.8))
 			spawn_token(z.global_position + off, 1)
@@ -4020,12 +4143,32 @@ func _build_hud() -> void:
 	br.add_child(_ammo_label)
 	# Wave banner.
 	_banner = _hlabel("", 56, Color("39ff6a"))
-	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_banner.position = Vector2(0, 90)
-	_banner.size = Vector2(1280, 80)
+	_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_banner.offset_left = 40
+	_banner.offset_right = -40
+	_banner.offset_top = 90
+	_banner.offset_bottom = 190
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_banner.modulate.a = 0.0
 	hud.add_child(_banner)
+	# KZED 104.7 radio overlay (text; no fake TTS audio)
+	_radio_label = _hlabel("", 20, Color("ffd966"))
+	_radio_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_radio_label.offset_left = 20
+	_radio_label.offset_right = -20
+	_radio_label.offset_top = -170
+	_radio_label.offset_bottom = -90
+	_radio_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_radio_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radio_label.visible = false
+	hud.add_child(_radio_label)
+	_radio_toggle_btn = Button.new()
+	_radio_toggle_btn.text = "RADIO: ON"
+	_radio_toggle_btn.position = Vector2(10, 120)
+	_radio_toggle_btn.size = Vector2(120, 36)
+	_radio_toggle_btn.pressed.connect(_toggle_radio)
+	hud.add_child(_radio_toggle_btn)
 	# Power slots (bottom-center): one slot per power in the system,
 	# built from Powers.DEFS so a new power adds its own slot.
 	_power_slots = VBoxContainer.new()
@@ -4373,6 +4516,81 @@ func _build_complete_panel() -> void:
 	vb.add_child(title_btn)
 
 
+func _radio_all_lines() -> Array:
+	var lines: Array = []
+	for h in RadioDialogue.HOSTS:
+		lines.append({"id":String(h.get("id","")), "title":String(h.get("segment","")), "line":String(h.get("line",""))})
+	for a in RadioDialogue.ADS:
+		lines.append({"id":String(a.get("id","")), "title":String(a.get("project","")), "line":String(a.get("line",""))})
+	return lines
+
+
+func _radio_active() -> bool:
+	if not _radio_on:
+		return false
+	# Plays on car radio while driving (town + track). Never interrupts combat.
+	if state == "track":
+		return true
+	if state == "roam" and _driving:
+		return true
+	return false
+
+
+func _update_radio(delta: float) -> void:
+	if _radio_label == null:
+		return
+	if not _radio_active():
+		_radio_label.visible = false
+		return
+	_radio_label.visible = true
+	var lines := _radio_all_lines()
+	if lines.is_empty():
+		return
+	_radio_t -= delta
+	if _radio_t <= 0.0:
+		_radio_idx = (_radio_idx + 1) % lines.size()
+		_radio_t = 8.0
+	var item: Dictionary = lines[_radio_idx % lines.size()]
+	var title := String(item.get("title",""))
+	var line := String(item.get("line",""))
+	_radio_label.text = RadioDialogue.STATION_NAME + " [" + title + "]\n" + line
+
+
+func _toggle_radio() -> void:
+	_radio_on = not _radio_on
+	_radio_t = 0.0
+	if _radio_toggle_btn != null:
+		_radio_toggle_btn.text = "RADIO: ON" if _radio_on else "RADIO: OFF"
+	if not _radio_on and _radio_label != null:
+		_radio_label.visible = false
+
+
+func _say_dialogue(id: String, force: bool = false) -> void:
+	# Batch 2 wiring: verbatim lines by id. Story lines fire once per save; barks no-repeat 60s.
+	if id == "":
+		return
+	var line := RadioDialogue.line_for(id)
+	if line == "":
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var last := float(_dialogue_cooldowns.get(id, -9999.0))
+	if not force and (now - last) < 60.0:
+		return
+	# story lines fire once per save
+	var once_ids := ["ev-2-01","ev-2-02","ev-2-03","ev-2-04","ev-2-05","ev-2-06","ev-2-07","ev-2-08","ev-2-09","ev-2-10","ev-2-11","ev-2-12","tw-2-01","tw-2-02","tw-2-03","tw-2-04","tw-2-05","tw-2-06","oc-2-01","oc-2-04","oc-2-06","oc-2-07","oc-2-08","tr-2-02"]
+	if id in once_ids:
+		if bool(_dialogue_seen.get(id, false)):
+			return
+		_dialogue_seen[id] = true
+		if save_data != null:
+			if not save_data.has("dialogue_seen"):
+				save_data["dialogue_seen"] = {}
+			(save_data["dialogue_seen"] as Dictionary)[id] = true
+			GameSave.write_save(save_data)
+	_dialogue_cooldowns[id] = now
+	_show_banner(line)
+
+
 func _show_banner(text: String) -> void:
 	_banner.text = text
 	_banner.modulate.a = 1.0
@@ -4490,6 +4708,7 @@ func open_shop(from: String) -> void:
 	_shop.visible = true
 	_shop._set_tab("stats")
 	_set_mouse_captured(false)
+	_say_dialogue("sh-2-01")
 
 
 func _close_shop() -> void:
@@ -4607,6 +4826,13 @@ func _process(delta: float) -> void:
 		_banner_t -= delta
 		if _banner_t < 1.0:
 			_banner.modulate.a = clampf(_banner_t, 0.0, 1.0)
+	_update_radio(delta)
+	if Input.is_key_pressed(KEY_R):
+		if not _radio_key_down:
+			_radio_key_down = true
+			_toggle_radio()
+	else:
+		_radio_key_down = false
 	# Brightness slider applies live, even from the pause menu.
 	var b := GameOptions.brightness()
 	if _env != null and b != _last_brightness:

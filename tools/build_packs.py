@@ -42,6 +42,8 @@ TOWER_MODEL_BASES = [
     "security_turnstile",
     "security_locker",
     "openclaw_robot",
+    "openclaw_robot_new",
+    "openclaw-robot-new",
 ]
 
 # Track-only models (referenced by _build_track_course). sanremo_70 is

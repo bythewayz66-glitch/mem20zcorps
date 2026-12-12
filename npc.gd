@@ -87,6 +87,16 @@ func _mat(color: Color) -> StandardMaterial3D:
 	return m
 
 
+func _find_anim(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n as AnimationPlayer
+	for c in n.get_children():
+		var found := _find_anim(c)
+		if found != null:
+			return found
+	return null
+
+
 func _build_model() -> void:
 	if cop:
 		# Real officer GLB (T-posed, ~1.75 m, feet at y=0, faces +Z).
@@ -110,37 +120,39 @@ func _build_model() -> void:
 		_bubble.visible = false
 		add_child(_bubble)
 		return
-	var shirt := SHIRTS[_rng.randi_range(0, SHIRTS.size() - 1)] as Color
-	var pants := PANTS[_rng.randi_range(0, PANTS.size() - 1)] as Color
-	var skin := SKINS[_rng.randi_range(0, SKINS.size() - 1)] as Color
+	# A4: real townsfolk models (varied). Clips: granny ArmatureAction_001,
+	# mechanic mixamo_com, kim mixamo_com (per CREDITS; walk cycle not guaranteed).
+	var choices := [
+		{"path":"res://models/npc-granny/scene.gltf","scale":0.01,"rot":0.0,"clip":"ArmatureAction_001"},
+		{"path":"res://models/npc-mechanic.glb","scale":0.01,"rot":PI,"clip":"mixamo_com"},
+		{"path":"res://models/npc-kim.glb","scale":0.01,"rot":PI,"clip":"mixamo_com"},
+	]
+	var pick: Dictionary = choices[_rng.randi_range(0, choices.size() - 1)]
+	var ps := load(String(pick["path"])) as PackedScene
 	var s := _rng.randf_range(0.95, 1.08)
 	scale = Vector3(s, s, s)
-	var shirt_mat := _mat(shirt)
-	var pants_mat := _mat(pants)
-	var skin_mat := _mat(skin)
-	_leg_l = _box(Vector3(0.16, 0.72, 0.18), Vector3(-0.11, 0.36, 0), pants_mat)
-	_leg_r = _box(Vector3(0.16, 0.72, 0.18), Vector3(0.11, 0.36, 0), pants_mat)
-	_body = _box(Vector3(0.52, 0.62, 0.30), Vector3(0, 1.03, 0), shirt_mat)
-	_arm_l = _box(Vector3(0.12, 0.55, 0.14), Vector3(-0.33, 1.05, 0), shirt_mat)
-	_arm_r = _box(Vector3(0.12, 0.55, 0.14), Vector3(0.33, 1.05, 0), shirt_mat)
-	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.16
-	hm.height = 0.32
-	head.mesh = hm
-	head.position = Vector3(0, 1.52, 0)
-	head.material_override = skin_mat
-	add_child(head)
-	# Chatter bubble: billboarded text, hidden until the NPC speaks.
-	_bubble = Label3D.new()
-	_bubble.position = Vector3(0, 2.05, 0)
-	_bubble.pixel_size = 0.045
-	_bubble.modulate = Color(1.0, 0.95, 0.80)
-	_bubble.outline_size = 6
-	_bubble.outline_modulate = Color(0.05, 0.05, 0.08)
-	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_bubble.visible = false
-	add_child(_bubble)
+	if ps != null:
+		var inst := ps.instantiate() as Node3D
+		inst.scale = Vector3(float(pick["scale"]), float(pick["scale"]), float(pick["scale"]))
+		inst.rotation.y = float(pick["rot"])
+		add_child(inst)
+		var anim := _find_anim(inst)
+		if anim != null:
+			var aname := String(pick.get("clip", ""))
+			if aname != "" and anim.has_animation(aname):
+				anim.play(aname)
+			elif anim.get_animation_list().size() > 0:
+				anim.play(anim.get_animation_list()[0])
+		_bubble = Label3D.new()
+		_bubble.position = Vector3(0, 2.05, 0)
+		_bubble.pixel_size = 0.045
+		_bubble.modulate = Color(0.85, 0.9, 1.0)
+		_bubble.outline_size = 6
+		_bubble.outline_modulate = Color(0.05, 0.05, 0.08)
+		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bubble.visible = false
+		add_child(_bubble)
+	return
 
 
 func _face(dir: Vector3) -> void:
@@ -182,10 +194,11 @@ func _process(delta: float) -> void:
 			_patrol_tick(delta)
 			_walk_phase += delta * speed * 3.2
 		var swing := sin(_walk_phase) * 0.4
-		_leg_l.rotation.x = swing
-		_leg_r.rotation.x = -swing
-		_arm_l.rotation.x = -swing * 0.6
-		_arm_r.rotation.x = swing * 0.6
+		if _leg_l != null:
+			_leg_l.rotation.x = swing
+			_leg_r.rotation.x = -swing
+			_arm_l.rotation.x = -swing * 0.6
+			_arm_r.rotation.x = swing * 0.6
 		position.y = 0.04 * absf(sin(_walk_phase))
 	# Proximity chatter: speak when the player is near, then go quiet.
 	_chatter_t -= delta

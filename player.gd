@@ -205,6 +205,31 @@ func _build_body() -> void:
 	_arm_r.rotation.x = -1.15
 	_leg_l = _box(_body, Vector3(0.22, 0.72, 0.24), Vector3(-0.15, 0.36, 0), _pants_mat)
 	_leg_r = _box(_body, Vector3(0.22, 0.72, 0.24), Vector3(0.15, 0.36, 0), _pants_mat)
+	# A7: staged survivor model (Idle clip verified). No walk/run clip - code-driven movement.
+	var surv_ps := load("res://models/player-survivor.glb") as PackedScene
+	if surv_ps != null:
+		var surv := surv_ps.instantiate()
+		surv.name = "SurvivorModel"
+		# Normalize rough cm scale / facing by trial-safe defaults.
+		surv.scale = Vector3(0.01, 0.01, 0.01)
+		surv.rotation.y = PI
+		_body.add_child(surv)
+		# Hide primitive body when real model is present.
+		_torso.visible = false
+		_head_mesh.visible = false
+		_arm_l.visible = false
+		_arm_r.visible = false
+		_leg_l.visible = false
+		_leg_r.visible = false
+	# Blue star identity marker (keep readable).
+	var star := Label3D.new()
+	star.text = "★"
+	star.modulate = Color(0.3, 0.6, 1.0)
+	star.font_size = 64
+	star.pixel_size = 0.01
+	star.position = Vector3(0, 1.9, 0)
+	star.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_body.add_child(star)
 	# A little gun in his hands so third person reads as a shooter.
 	# Kilnz GLB on an anchor; swapped per weapon by _update_viewmodel_gun().
 	_tp_gun = Node3D.new()
@@ -317,6 +342,27 @@ func rebuild_weapons() -> void:
 	_emit_ammo()
 
 
+## Per-weapon viewmodel config (A5+A6). Staged guns used for pistol/shotgun/SMG/rifle(M4).
+## Winchester/M170/AK-47 remain existing real models. Arms rig stays the same; gun/arms offsets
+## are per-weapon so hands sit on grip/forend (no floating gun). Pistol staged model may include
+## a hand mesh; we use existing arms rig and position gun to grip (no doubled-hand setup in code).
+func _gun_cfg(wname: String) -> Dictionary:
+	match wname:
+		"Shotgun":
+			return {"path":"res://models/guns128/gun-shotgun-new/scene.gltf","muzzle_z":-0.52,"pos":Vector3(0.0,-0.05,-0.08),"rot":Vector3(0,PI,0),"scale":0.18,"arms_pos":Vector3(0,-1.20,-0.10),"arms_rot":Vector3(0,PI,0)}
+		"SMG":
+			return {"path":"res://models/guns128/gun-smg-uzi/scene.gltf","muzzle_z":-0.40,"pos":Vector3(0.0,-0.03,-0.06),"rot":Vector3(0,PI,0),"scale":0.16,"arms_pos":Vector3(0,-1.18,-0.10),"arms_rot":Vector3(0,PI,0)}
+		"Rifle":
+			return {"path":"res://models/guns128/gun-rifle-m4/scene.gltf","muzzle_z":-0.58,"pos":Vector3(0.0,-0.04,-0.10),"rot":Vector3(0,PI,0),"scale":0.16,"arms_pos":Vector3(0,-1.22,-0.12),"arms_rot":Vector3(0,PI,0)}
+		"Sniper":
+			return {"path":"res://models/gun-sniper.glb","muzzle_z":-0.625,"pos":Vector3(0,0,0),"rot":Vector3.ZERO,"scale":1.0,"arms_pos":Vector3(0,-1.25,-0.11),"arms_rot":Vector3(0,PI,0)}
+		"AK-47":
+			return {"path":"res://models/gun-ak47.glb","muzzle_z":-0.493,"pos":Vector3(0,0,0),"rot":Vector3.ZERO,"scale":1.0,"arms_pos":Vector3(0,-1.25,-0.11),"arms_rot":Vector3(0,PI,0)}
+		_:
+			# Pistol (default) uses staged pistol model.
+			return {"path":"res://models/guns128/gun-pistol-new.glb","muzzle_z":-0.42,"pos":Vector3(0.0,-0.03,-0.02),"rot":Vector3(0,PI,0),"scale":0.16,"arms_pos":Vector3(0,-1.18,-0.08),"arms_rot":Vector3(0,PI,0)}
+
+
 ## The gun in Jesse's hands changes shape per weapon, so the viewmodel
 ## reads as a different gun the moment you switch.
 func _update_viewmodel_gun() -> void:
@@ -329,34 +375,31 @@ func _update_viewmodel_gun() -> void:
 		_tp_gun_glb.queue_free()
 		_tp_gun_glb = null
 	var wname := String(current_weapon().get("name", "Pistol"))
-	var path := "res://models/gun-pistol.glb"
-	var muzzle_z := -0.41
-	match wname:
-		"Shotgun":
-			path = "res://models/gun-shotgun.glb"
-			muzzle_z = -0.48
-		"SMG":
-			path = "res://models/gun-smg.glb"
-			muzzle_z = -0.36
-		"Rifle":
-			path = "res://models/gun-winchester.glb"
-			muzzle_z = -0.525
-		"Sniper":
-			path = "res://models/gun-sniper.glb"
-			muzzle_z = -0.625
-		"AK-47":
-			path = "res://models/gun-ak47.glb"
-			muzzle_z = -0.493
+	var cfg := _gun_cfg(wname)
+	var path := String(cfg.get("path", "res://models/gun-pistol.glb"))
+	var muzzle_z := float(cfg.get("muzzle_z", -0.41))
 	_vm_gun_glb = _kilnz_gun(path, _vm_gun)
+	if _vm_gun_glb != null:
+		_vm_gun_glb.position = cfg.get("pos", Vector3.ZERO)
+		var rot: Vector3 = cfg.get("rot", Vector3.ZERO)
+		_vm_gun_glb.rotation = rot
+		var sc := float(cfg.get("scale", 1.0))
+		_vm_gun_glb.scale = Vector3(sc, sc, sc)
 	if _muzzle_quad != null:
 		_muzzle_quad.position.z = muzzle_z - 0.05
+	# Arms grip/offset per weapon (A6).
+	if _vm_arms_glb != null:
+		_vm_arms_glb.position = cfg.get("arms_pos", _vm_arms_glb.position)
+		var arot: Vector3 = cfg.get("arms_rot", Vector3(0, PI, 0))
+		_vm_arms_glb.rotation = arot
 	# Third-person gun: same model, turned around so the muzzle
 	# points the way the body faces (+z), slightly scaled down.
 	if _tp_gun != null:
 		_tp_gun_glb = _kilnz_gun(path, _tp_gun)
 		if _tp_gun_glb != null:
 			_tp_gun_glb.rotation.y = PI
-			_tp_gun_glb.scale = Vector3(0.85, 0.85, 0.85)
+			_tp_gun_glb.scale = Vector3(0.85 * float(cfg.get("scale", 1.0)), 0.85 * float(cfg.get("scale", 1.0)), 0.85 * float(cfg.get("scale", 1.0)))
+			_tp_gun_glb.position = cfg.get("pos", Vector3.ZERO) * 0.8
 
 
 ## Swap the first-person arms GLB. Both arm sets face +Z in model space,
@@ -389,6 +432,12 @@ func apply_arms(idx: int) -> void:
 		_vm_arms_glb.position = Vector3(0, -1.25, -0.11)
 	else:
 		_vm_arms_glb.position = Vector3(0, -0.09, -0.22)
+	# A6: per-weapon grip offset overrides base arm position.
+	var cfg := _gun_cfg(String(current_weapon().get("name", "Pistol")))
+	if cfg.has("arms_pos"):
+		_vm_arms_glb.position = cfg.get("arms_pos")
+	if cfg.has("arms_rot"):
+		_vm_arms_glb.rotation = cfg.get("arms_rot")
 	_arms_player = _vm_arms_glb.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_play_arms_section("deploy")
 
@@ -641,6 +690,12 @@ func switch_weapon(idx: int) -> void:
 func take_damage(amount: float) -> void:
 	if dead:
 		return
+	# A13: special armor track reduces incoming damage (max 3).
+	var armor := 0
+	if game != null and game.save_data != null:
+		var su: Dictionary = game.save_data.get("special_upgrades", {}) as Dictionary
+		armor = int(su.get("armor", 0))
+	amount *= maxf(0.55, 1.0 - 0.12 * float(armor))
 	health -= amount
 	health_changed.emit(health, max_health)
 	if game != null:

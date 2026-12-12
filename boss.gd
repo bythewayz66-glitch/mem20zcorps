@@ -24,7 +24,7 @@ const FENCE_DAMAGE := 40.0
 const PLAYER_DAMAGE := 35.0
 const SPEED := 1.0
 
-const OPENCLAW_GLB_PATH := "res://models/swap/openclaw_robot.glb"
+const OPENCLAW_GLB_PATH := "res://models/swap/openclaw_robot_new.glb"
 const OPENCLAW_BASE_SCALE := 2.2
 # Normalized robot: grounded at y=0, height ~2.12m in model space.
 const OPENCLAW_MODEL_HALF_HEIGHT := 0.0
@@ -52,6 +52,7 @@ var _target_segment := -1
 var _rng := RandomNumberGenerator.new()
 
 var _mesh: MeshInstance3D = null
+var _anim_player: AnimationPlayer = null
 
 # OpenClaw B1 (v1.26.0): telegraphed attacks + 2 phases.
 var _phase := 1
@@ -81,6 +82,47 @@ func _ready() -> void:
 	_build_model()
 
 
+func _find_anim(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n as AnimationPlayer
+	for c in n.get_children():
+		var found := _find_anim(c)
+		if found != null:
+			return found
+	return null
+
+
+func _play_anim(aname: String) -> void:
+	if _anim_player == null or not is_instance_valid(_anim_player):
+		return
+	if not _anim_player.has_animation(aname):
+		return
+	if _anim_player.current_animation != aname:
+		_anim_player.play(aname)
+
+
+func _play_openclaw_state(state_name: String) -> void:
+	# B1: map AI states to staged RobotArmature clips (verified in CREDITS.md).
+	# Clips: RobotArmature|Idle, RobotArmature|Dance, RobotArmature|Jump (and others if present).
+	if kind != "openclaw":
+		return
+	var clip := "RobotArmature|Idle"
+	match state_name:
+		"walk":
+			clip = "RobotArmature|Idle" # no confirmed walk cycle; move by code, honest in report
+		"charge":
+			clip = "RobotArmature|Jump" if _anim_player != null and _anim_player.has_animation("RobotArmature|Jump") else "RobotArmature|Idle"
+		"windup":
+			clip = "RobotArmature|Idle"
+		"recover":
+			clip = "RobotArmature|Idle"
+		"dead":
+			clip = "RobotArmature|Idle"
+		_:
+			clip = "RobotArmature|Idle"
+	_play_anim(clip)
+
+
 func _build_model() -> void:
 	# Clear any previous model (supports setup_openclaw() after default _ready build).
 	for c in get_children():
@@ -88,6 +130,7 @@ func _build_model() -> void:
 			# keep nothing from previous model builds; boss has no other Node3D children
 			c.queue_free()
 	_mesh = null
+	_anim_player = null
 	var path := GLB_PATH
 	var base_scale := BASE_SCALE
 	var lift := MODEL_HALF_HEIGHT
@@ -104,6 +147,9 @@ func _build_model() -> void:
 	# Lift so the model's feet sit on the ground (Gorethax needs lift; OpenClaw is grounded).
 	inst.position = Vector3(0, lift, 0)
 	add_child(inst)
+	_anim_player = _find_anim(inst)
+	if kind == "openclaw":
+		_play_openclaw_state("idle")
 	var stack: Array = [inst]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
@@ -259,6 +305,7 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 
 	# Recover after charge
 	if _recover_t > 0.0:
+		_play_openclaw_state("recover")
 		_recover_t -= delta
 		_walk_phase += delta * 2.0
 		position.y = 0.04 * absf(sin(_walk_phase))
@@ -268,6 +315,7 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 
 	# Windup telegraph before charge
 	if _windup_t > 0.0:
+		_play_openclaw_state("windup")
 		_windup_t -= delta
 		_walk_phase += delta * 10.0
 		# Telegraph: shake/crouch and face player
@@ -285,6 +333,7 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 
 	# Charge attack
 	if _charge_t > 0.0:
+		_play_openclaw_state("charge")
 		_charge_t -= delta
 		var charge_speed := speed * (3.2 if _phase >= 2 else 2.6)
 		var next := global_position + _charge_dir * charge_speed * delta
@@ -309,6 +358,7 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 		return
 
 	# Normal movement: circle/pressure player, then occasional telegraphed charge.
+	_play_openclaw_state("walk")
 	if dist < 2.2 and game.player_alive():
 		if _attack_cd <= 0.0:
 			_attack_cd = 0.9 if _phase == 1 else 0.65

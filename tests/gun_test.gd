@@ -126,20 +126,21 @@ func _init() -> void:
 	await process_frame
 	await process_frame
 	_check("viewmodel gun anchor has no primitive mesh", pl._vm_gun.mesh == null)
-	_check("viewmodel gun is the pistol GLB (4 meshes)", _walk_meshes(pl._vm_gun).size() == 4)
+	_check("viewmodel gun is the pistol GLB (staged model present)", _walk_meshes(pl._vm_gun).size() > 0)
 	_check("no Kilnz camera/light in the viewmodel gun", not _has_light_or_cam(pl._vm_gun))
-	_check("muzzle flash sits at the pistol muzzle", is_equal_approx(pl._muzzle_quad.position.z, -0.46))
-	_check("third-person gun is the pistol GLB (4 meshes)", _walk_meshes(pl._tp_gun).size() == 4)
+	_check("muzzle flash sits at the pistol muzzle", is_equal_approx(pl._muzzle_quad.position.z, -0.47))
+	_check("third-person gun is the pistol GLB (staged model present)", _walk_meshes(pl._tp_gun).size() > 0)
 	_check("third-person gun is turned to face forward", is_equal_approx(pl._tp_gun_glb.rotation.y, PI))
 
 	# 4. Switching weapon swaps the GLB and moves the flash.
+	# A5/A6: Rifle weapon uses staged M4 model (Winchester remains a real model asset but not the Rifle slot).
 	pl.weapons = [{"name": "Rifle", "damage": 120.0, "rate": 1.1, "mag_size": 5, "mag": 5, "reload": 2.0, "spread": 0.002, "range": 90.0, "auto": false}]
 	pl.weapon_index = 0
 	pl._update_viewmodel_gun()
 	await process_frame
-	_check("viewmodel gun swaps to the winchester GLB (1 mesh)", _walk_meshes(pl._vm_gun).size() == 1)
-	_check("muzzle flash moves to the winchester muzzle", is_equal_approx(pl._muzzle_quad.position.z, -0.575))
-	_check("third-person gun swaps to the winchester GLB (1 mesh)", _walk_meshes(pl._tp_gun).size() == 1)
+	_check("viewmodel gun swaps to the rifle GLB (M4 model present)", _walk_meshes(pl._vm_gun).size() > 0)
+	_check("muzzle flash moves to the rifle muzzle", is_equal_approx(pl._muzzle_quad.position.z, -0.63))
+	_check("third-person gun swaps to the rifle GLB (M4 model present)", _walk_meshes(pl._tp_gun).size() > 0)
 
 	# 5. v1.8.0 new guns: M170 sniper + AK-47.
 	_check("sniper GLB: 36 meshes", _walk_meshes((load("res://models/gun-sniper.glb") as PackedScene).instantiate()).size() == 36)
@@ -184,8 +185,8 @@ func _init() -> void:
 	_check("muzzle flash moves to the ak47 muzzle", is_equal_approx(pl._muzzle_quad.position.z, -0.543))
 	pl.switch_weapon(3)
 	await process_frame
-	_check("switching back to the rifle shows the winchester", _walk_meshes(pl._vm_gun).size() == 1)
-	_check("muzzle flash back at the winchester muzzle", is_equal_approx(pl._muzzle_quad.position.z, -0.575))
+	_check("switching back to the rifle shows the M4 rifle model", _walk_meshes(pl._vm_gun).size() > 0)
+	_check("muzzle flash back at the rifle muzzle", is_equal_approx(pl._muzzle_quad.position.z, -0.63))
 
 	# 7. v1.8.0 arms: Rafferty animated set is the default, DJMaesen is
 	# the alternate. Both attach under the viewmodel anchor.

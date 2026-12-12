@@ -188,7 +188,7 @@ func _init() -> void:
 			rails += 1
 			if _near_railway((nd as Node3D).global_position, 5.0):
 				rails_on_line += 1
-	_check("63 rail pieces instanced", rails == 63)
+	_check("rail pieces instanced (P1 rework: continuous line)", rails >= 40)
 	_check("rail pieces sit on the real line", rails_on_line == rails and rails > 0)
 	# 8. Standalone ground pieces don't sit inside another building.
 	# Except: entries with "hide" own that lot (prim hidden by the

@@ -102,9 +102,9 @@ func _ready() -> void:
 	vb.add_child(header)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
-	for t in [["stats", "STATS"], ["weapons", "WEAPONS"], ["avatar", "AVATAR"], ["defense", "DEFENSE"], ["home", "HOME"]]:
+	for t in [["stats", "STATS"], ["weapons", "WEAPONS"], ["avatar", "AVATAR"], ["defense", "DEFENSE"], ["home", "HOME"], ["special", "SPECIAL"]]:
 		var b := _button(t[1], 22)
-		b.custom_minimum_size = Vector2(160, 56)
+		b.custom_minimum_size = Vector2(140, 56)
 		b.toggle_mode = true
 		b.pressed.connect(_set_tab.bind(t[0]))
 		tabs.add_child(b)
@@ -171,9 +171,17 @@ func _cost(item: Dictionary, level: int) -> int:
 func _refresh() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	_tokens_label.text = "TOKENS: %d" % game.save_data["tokens"]
+	var special := int(game.save_data.get("special_currency", 0))
+	var spent := 0
+	var su: Dictionary = game.save_data.get("special_upgrades", {}) as Dictionary
+	for k in su.keys():
+		spent += int(su[k])
+	_tokens_label.text = "TOKENS: %d  SPECIAL: %d" % [int(game.save_data["tokens"]), max(0, special - spent)]
 	if _tab == "avatar":
 		_build_avatar_rows()
+		return
+	if _tab == "special":
+		_build_special_rows()
 		return
 	for item in SHOP:
 		if item["cat"] != _tab:
@@ -214,7 +222,12 @@ func _row(name: String, desc: String, level_text: String, cost_text: String) -> 
 func _buy(item: Dictionary) -> void:
 	if game.buy_upgrade(item["id"]):
 		AudioGen.play_click(game)
+		if game.has_method("_say_dialogue"):
+			game._say_dialogue("sh-2-01")
 		_refresh()
+	else:
+		if game.has_method("_say_dialogue"):
+			game._say_dialogue("sh-2-05")
 
 
 func _build_avatar_rows() -> void:
@@ -261,3 +274,56 @@ func _buy_avatar(kind: String, idx: int) -> void:
 	if game.buy_avatar(kind, idx):
 		AudioGen.play_click(game)
 		_refresh()
+
+
+func _special_cost() -> int:
+	return 1
+
+
+func _build_special_rows() -> void:
+	var su: Dictionary = game.save_data.get("special_upgrades", {"armor":0,"power":0,"luck":0}) as Dictionary
+	var total := int(game.save_data.get("special_currency", 0))
+	var spent := int(su.get("armor",0)) + int(su.get("power",0)) + int(su.get("luck",0))
+	var avail: int = max(0, total - spent)
+	_list.add_child(_label("SPECIAL CURRENCY — spend found tokens on Armor / Power / Luck (max 3 each).", 20, COL_GREEN))
+	_list.add_child(_label("Available: %d   (found %d / 9)" % [avail, total], 20, COL_GOLD))
+	var defs := [
+		{"id":"armor","name":"Armor Track","desc":"+Armor: take less damage from zombies/hits per level."},
+		{"id":"power","name":"Power Track","desc":"+Power: deal more damage per level."},
+		{"id":"luck","name":"Luck Track","desc":"+Luck: better token/drop luck per level."},
+	]
+	for d in defs:
+		var lvl := int(su.get(d["id"], 0))
+		var maxed := lvl >= 3
+		var cost_text := "MAXED" if maxed else "1 SPECIAL"
+		var row := _row(String(d["name"]), String(d["desc"]), "Lv %d/3" % lvl, cost_text)
+		var buy := row.get_meta("buy") as Button
+		buy.disabled = maxed or avail < _special_cost()
+		buy.pressed.connect(_buy_special.bind(String(d["id"])))
+		_list.add_child(row)
+
+
+func _buy_special(track: String) -> void:
+	var su: Dictionary = game.save_data.get("special_upgrades", {"armor":0,"power":0,"luck":0}) as Dictionary
+	var total := int(game.save_data.get("special_currency", 0))
+	var spent := int(su.get("armor",0)) + int(su.get("power",0)) + int(su.get("luck",0))
+	var avail: int = max(0, total - spent)
+	var lvl := int(su.get(track, 0))
+	if lvl >= 3:
+		if game.has_method("_say_dialogue"):
+			game._say_dialogue("sh-2-06")
+		return
+	if avail < _special_cost():
+		if game.has_method("_say_dialogue"):
+			game._say_dialogue("sh-2-05")
+		return
+	su[track] = lvl + 1
+	game.save_data["special_upgrades"] = su
+	GameSave.write_save(game.save_data)
+	AudioGen.play_click(game)
+	if game.has_method("_say_dialogue"):
+		match track:
+			"armor": game._say_dialogue("sh-2-02")
+			"power": game._say_dialogue("sh-2-03")
+			"luck": game._say_dialogue("sh-2-04")
+	_refresh()
