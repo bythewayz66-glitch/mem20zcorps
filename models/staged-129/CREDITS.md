@@ -18,3 +18,15 @@ until integrated in 1.29 (see export_presets.cfg exclude_filter).
   https://3dassets.dev/api/v1/packs/police-station-and-detective-office)
   and report frame cost.
 - Replaces the MrOne police station (CC BY-NC, must not ship) for A10.
+
+## police-exterior.glb
+- "Small Town Police Station" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+- Source page: https://vinish.dev/free-3d-models/police-and-fire-stations
+- Licence: **CC BY 4.0** — free for personal and commercial use; the credit
+  line above must appear in the in-game credits.
+- One-floor brick station, pitched roof, pillared porch, blue lanterns,
+  patrol cars, lawn. 1.1 MB, 23,846 triangles, single mesh/node,
+  44.0 x 40.0 x 6.8 m (whole plot incl. lawn/cars).
+- Builder note: plot is large for the town lot — strip lawn/cars/plot or
+  scale to fit; building itself is the keeper. Exterior half of Jesse's
+  two-gate rule (enterable only when interior built AND town model upgraded).
