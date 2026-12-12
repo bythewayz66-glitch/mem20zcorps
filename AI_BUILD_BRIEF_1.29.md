@@ -9,8 +9,8 @@ Dec 12 afternoon and sent 10 screenshots. Section 1 below is his
 findings, verbatim in substance — these are the priority. Sections
 2–4 are the carried 1.29 remainder.
 
-**DO NOT START until Jesse says go.** This brief being pushed is not
-the go-ahead.
+**Jesse said go Dec 12, 2026 ~16:22 MST: "Iceman: go build 1.29."**
+Build it.
 
 ## Starting point
 - Start from latest `main` (v1.28.1, f770657). Work on `main`
