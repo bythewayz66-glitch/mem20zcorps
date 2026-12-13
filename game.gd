@@ -93,6 +93,8 @@ var _car_speed := 0.0
 var _pack_manifest: Dictionary = {}
 var _pack_manifest_loaded := false
 var _pack_manifest_error := ""
+var _pack_manifest_retry_action := ""
+var _pack_manifest_retry_pack := ""
 var _pack_download_http: HTTPRequest = null
 var _pack_download_name := ""
 var _pack_download_entry: Dictionary = {}
@@ -640,10 +642,12 @@ func _build_shack(pos: Vector3) -> Node3D:
 	var bw6 := _box(shack, Vector3(2.8, 1.6, 0.3), Vector3(0, 3.4, 3), wall_mat, true)
 	bw6.mesh = null
 	# A12: staged cabin shack swap (visual). Collision boxes remain.
-	_kilnz_instance("res://models/shack-cabin.glb", shack, Vector3.ZERO)
+	var cabin := _kilnz_instance("res://models/shack-cabin.glb", shack, Vector3.ZERO)
+	if cabin != null:
+		_normalize_instance(cabin, 8.0)
 	var furn := _kilnz_instance("res://models/shack-furniture.glb", shack, Vector3(0, 0, 0))
 	if furn != null:
-		furn.scale = Vector3(0.8, 0.8, 0.8)
+		_normalize_instance(furn, 3.5)
 	# Warm windows.
 	var win_mat := _mat(Color(1.0, 0.75, 0.35), 0.4, 0.0, Color(1.0, 0.65, 0.25), 1.6)
 	_box(shack, Vector3(1.4, 1.2, 0.1), Vector3(-2.7, 2.4, 3.16), win_mat, false)
@@ -674,7 +678,7 @@ func _build_interior() -> void:
 	# A12: staged interior furniture visual.
 	var furn := _kilnz_instance("res://models/shack-furniture.glb", self, Vector3(0, 0, 0))
 	if furn != null:
-		furn.scale = Vector3(1.0, 1.0, 1.0)
+		_normalize_instance(furn, 3.5)
 	# Furniture: couch, table, counter with bongs, rug, lamps.
 	var couch_mat := _mat(Color(0.25, 0.30, 0.22))
 	_box(self, Vector3(3.4, 0.9, 1.2), Vector3(-6, 0.45, -6), couch_mat, true)
@@ -2070,6 +2074,42 @@ func _build_car(pos: Vector3, rot_y: float, wrecked: bool, variant := "") -> voi
 # Kilnz GLBs carry the engine's default scene camera + sun as extra nodes.
 # They are inert in-game but do not belong in a prop, so strip them here.
 # TODO (Kilnz): the exporter should not emit the default Camera/Sun at all.
+func _model_aabb(n: Node, t: Transform3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var nt := t
+	if n is Node3D:
+		nt = t * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		var a: AABB = nt * (n as MeshInstance3D).get_aabb()
+		out = a
+		first = false
+	for c in n.get_children():
+		var a2 := _model_aabb(c, nt)
+		if a2.size == Vector3.ZERO:
+			continue
+		if first:
+			out = a2
+			first = false
+		else:
+			out = out.merge(a2)
+	return out
+
+
+func _normalize_instance(inst: Node3D, target_max: float) -> void:
+	var aabb := _model_aabb(inst, Transform3D.IDENTITY)
+	var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+	if max_dim <= 0.001:
+		return
+	var sc := target_max / max_dim
+	inst.scale = Vector3(sc, sc, sc)
+	var a2 := _model_aabb(inst, Transform3D.IDENTITY)
+	var center := a2.position + a2.size * 0.5
+	inst.position.x -= center.x
+	inst.position.z -= center.z
+	inst.position.y -= a2.position.y
+
+
 func _kilnz_instance(path: String, parent: Node, pos: Vector3) -> Node3D:
 	var glb := load(path) as PackedScene
 	if glb == null:
@@ -2646,11 +2686,8 @@ func _roam_tick(delta: float) -> void:
 	# A9/C2: town carjacking/driving gated behind car skill from track tutorial.
 	if not _driving:
 		var car_near := _nearest_town_car_pos(3.5)
-		if car_near != Vector3.INF:
-			if bool(save_data.get("car_skill", false)):
-				_show_prompt("DRIVE CAR  [E]  (carjacking unlocked)", "enter_town_car")
-			else:
-				_show_prompt("CAR LOCKED — Complete Race Track tutorial to unlock driving/carjacking", "")
+		if car_near != Vector3.INF and bool(save_data.get("car_skill", false)):
+			_show_prompt("DRIVE CAR  [E]", "enter_town_car")
 		elif _prompt_action == "enter_town_car":
 			_hide_prompt()
 
@@ -4165,8 +4202,8 @@ func _build_hud() -> void:
 	hud.add_child(_radio_label)
 	_radio_toggle_btn = Button.new()
 	_radio_toggle_btn.text = "RADIO: ON"
-	_radio_toggle_btn.position = Vector2(10, 120)
-	_radio_toggle_btn.size = Vector2(120, 36)
+	_radio_toggle_btn.position = Vector2(10, 210)
+	_radio_toggle_btn.size = Vector2(110, 34)
 	_radio_toggle_btn.pressed.connect(_toggle_radio)
 	hud.add_child(_radio_toggle_btn)
 	# Power slots (bottom-center): one slot per power in the system,
@@ -4331,7 +4368,7 @@ func _build_hud() -> void:
 	_skill_set_btn = _hbutton("SET SKILL", 16)
 	_skill_set_btn.custom_minimum_size = Vector2(110, 44)
 	_skill_set_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_skill_set_btn.position = Vector2(-400, -270)
+	_skill_set_btn.position = Vector2(-560, -330)
 	_skill_set_btn.pressed.connect(_cycle_active_skill)
 	_skill_set_btn.visible = touch_mode
 	hud.add_child(_skill_set_btn)
@@ -4827,6 +4864,15 @@ func _process(delta: float) -> void:
 		if _banner_t < 1.0:
 			_banner.modulate.a = clampf(_banner_t, 0.0, 1.0)
 	_update_radio(delta)
+	if _pack_downloading and _pack_download_http != null and is_instance_valid(_pack_download_http):
+		var got := _pack_download_http.get_downloaded_bytes()
+		var total := _pack_download_http.get_body_size()
+		var pname := PackManager.pack_display_name(_pack_download_name)
+		if total > 0:
+			var pct := int((float(got) * 100.0) / float(total))
+			_set_pack_status("Downloading %s pack... %d%% (%d/%d MB)" % [pname, pct, int(got / 1048576), int(total / 1048576)], true)
+		else:
+			_set_pack_status("Downloading %s pack... %d MB" % [pname, int(got / 1048576)], true)
 	if Input.is_key_pressed(KEY_R):
 		if not _radio_key_down:
 			_radio_key_down = true
@@ -5023,28 +5069,58 @@ func _on_manifest_request_completed(result: int, response_code: int, _headers: P
 	if is_instance_valid(http):
 		http.queue_free()
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		_pack_manifest_error = "manifest unavailable"
+		_pack_manifest_error = "manifest unavailable (http %d/%d)" % [result, response_code]
 		_pack_manifest_loaded = false
+		var rp := _pack_manifest_retry_pack
+		var ra := _pack_manifest_retry_action
+		_pack_manifest_retry_pack = ""
+		_pack_manifest_retry_action = ""
+		if rp != "":
+			var pname := PackManager.pack_display_name(rp)
+			_set_pack_status("%s pack not downloaded — connect to download it. (%s)" % [pname, _pack_manifest_error], false)
+			_show_banner("%s PACK: MANIFEST UNAVAILABLE" % pname.to_upper())
 		return
 	var text := body.get_string_from_utf8()
 	var parsed := PackManager.parse_manifest(text)
 	if not bool(parsed.get("ok", false)):
 		_pack_manifest_error = str(parsed.get("error", "invalid manifest"))
 		_pack_manifest_loaded = false
+		var rp2 := _pack_manifest_retry_pack
+		var ra2 := _pack_manifest_retry_action
+		_pack_manifest_retry_pack = ""
+		_pack_manifest_retry_action = ""
+		if rp2 != "":
+			var pname := PackManager.pack_display_name(rp2)
+			_set_pack_status("%s pack manifest invalid." % pname, false)
+			_show_banner("%s PACK: MANIFEST INVALID" % pname.to_upper())
 		return
 	_pack_manifest = parsed.get("packs", {})
 	_pack_manifest_loaded = true
 	_pack_manifest_error = ""
-	# Update stale packs opportunistically (no UI block on launch; will also check on entry).
-	# We do not auto-download on launch to avoid surprise downloads; entry gate handles it.
+	# If a pack entry was waiting on manifest, retry it now.
+	var rp3 := _pack_manifest_retry_pack
+	var ra3 := _pack_manifest_retry_action
+	_pack_manifest_retry_pack = ""
+	_pack_manifest_retry_action = ""
+	if rp3 != "":
+		_request_pack_and_enter(rp3, ra3)
 
 
 func _request_pack_and_enter(pack_name: String, action: String) -> void:
 	if _pack_downloading:
 		_set_pack_status("Download already in progress...", true)
 		return
+	# If manifest not loaded yet, fetch it on demand then retry this entry.
+	if not _pack_manifest_loaded:
+		var pname := PackManager.pack_display_name(pack_name)
+		_set_pack_status("Checking %s pack manifest..." % pname, true)
+		_show_banner("CHECKING %s PACK..." % pname.to_upper())
+		_pack_manifest_retry_pack = pack_name
+		_pack_manifest_retry_action = action
+		_fetch_pack_manifest()
+		return
 	var manifest_entry: Dictionary = {}
-	if _pack_manifest_loaded and typeof(_pack_manifest.get(pack_name, null)) == TYPE_DICTIONARY:
+	if typeof(_pack_manifest.get(pack_name, null)) == TYPE_DICTIONARY:
 		manifest_entry = _pack_manifest[pack_name]
 	var gate := PackManager.entry_gate(pack_name, manifest_entry)
 	if bool(gate.get("allowed", false)):
@@ -5059,8 +5135,8 @@ func _request_pack_and_enter(pack_name: String, action: String) -> void:
 		_start_pack_download(pack_name, manifest_entry, action)
 		return
 	var pname := PackManager.pack_display_name(pack_name)
-	_set_pack_status("%s pack not downloaded — connect to download it." % pname, false)
-	_show_banner("%s PACK NOT DOWNLOADED — CONNECT TO DOWNLOAD" % pname.to_upper())
+	_set_pack_status("%s pack not in manifest — connect/check updates." % pname, false)
+	_show_banner("%s PACK NOT IN MANIFEST" % pname.to_upper())
 
 
 func _start_pack_download(pack_name: String, manifest_entry: Dictionary, pending_action: String) -> void:

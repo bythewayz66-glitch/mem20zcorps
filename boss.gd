@@ -123,6 +123,28 @@ func _play_openclaw_state(state_name: String) -> void:
 	_play_anim(clip)
 
 
+func _model_aabb(n: Node, t: Transform3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var nt := t
+	if n is Node3D:
+		nt = t * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		var a: AABB = nt * (n as MeshInstance3D).get_aabb()
+		out = a
+		first = false
+	for c in n.get_children():
+		var a2 := _model_aabb(c, nt)
+		if a2.size == Vector3.ZERO:
+			continue
+		if first:
+			out = a2
+			first = false
+		else:
+			out = out.merge(a2)
+	return out
+
+
 func _build_model() -> void:
 	# Clear any previous model (supports setup_openclaw() after default _ready build).
 	for c in get_children():
@@ -144,9 +166,23 @@ func _build_model() -> void:
 		push_error("Boss GLB missing: " + path)
 		return
 	var inst := glb.instantiate() as Node3D
-	# Lift so the model's feet sit on the ground (Gorethax needs lift; OpenClaw is grounded).
-	inst.position = Vector3(0, lift, 0)
 	add_child(inst)
+	if kind == "openclaw":
+		# Normalize staged robot to boss size (model is in cm-scale units).
+		var aabb := _model_aabb(inst, Transform3D.IDENTITY)
+		var h := aabb.size.y
+		if h > 0.001:
+			var sc := 2.5 / h
+			inst.scale = Vector3(sc, sc, sc)
+			var a2 := _model_aabb(inst, Transform3D.IDENTITY)
+			var center := a2.position + a2.size * 0.5
+			inst.position.x -= center.x
+			inst.position.z -= center.z
+			inst.position.y -= a2.position.y
+		_play_openclaw_state("idle")
+	else:
+		# Lift so the model's feet sit on the ground (Gorethax needs lift; OpenClaw is grounded).
+		inst.position = Vector3(0, lift, 0)
 	_anim_player = _find_anim(inst)
 	if kind == "openclaw":
 		_play_openclaw_state("idle")

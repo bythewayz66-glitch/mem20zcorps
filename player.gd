@@ -159,6 +159,28 @@ func _build_viewmodel() -> void:
 	_update_viewmodel_gun()
 
 
+func _node_aabb(n: Node, t: Transform3D = Transform3D.IDENTITY) -> AABB:
+	var out := AABB()
+	var first := true
+	var nt := t
+	if n is Node3D:
+		nt = t * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		var a: AABB = nt * (n as MeshInstance3D).get_aabb()
+		out = a
+		first = false
+	for c in n.get_children():
+		var a2 := _node_aabb(c, nt)
+		if a2.size == Vector3.ZERO:
+			continue
+		if first:
+			out = a2
+			first = false
+		else:
+			out = out.merge(a2)
+	return out
+
+
 # Kilnz gun: load a GLB under a parent, strip the engine's default
 # Camera/Sun, and return the instance. Guns are fully baked (dark metal
 # + wood stocks), so no material overrides are needed.
@@ -173,6 +195,20 @@ func _kilnz_gun(path: String, parent: Node) -> Node3D:
 			c.queue_free()
 	parent.add_child(inst)
 	return inst
+
+
+func _normalize_gun(inst: Node3D, target_len: float) -> void:
+	var aabb := _node_aabb(inst, Transform3D.IDENTITY)
+	var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+	if max_dim <= 0.001:
+		return
+	var s := target_len / max_dim
+	inst.scale = Vector3(s, s, s)
+	# Recompute after scale for centering.
+	var a2 := _node_aabb(inst, Transform3D.IDENTITY)
+	var center := a2.position + a2.size * 0.5
+	# Center on X/Y, keep muzzle alignment around Z by centering Z too then offset is handled by gun cfg.
+	inst.position -= center
 
 
 func _build_body() -> void:
@@ -210,10 +246,18 @@ func _build_body() -> void:
 	if surv_ps != null:
 		var surv := surv_ps.instantiate()
 		surv.name = "SurvivorModel"
-		# Normalize rough cm scale / facing by trial-safe defaults.
-		surv.scale = Vector3(0.01, 0.01, 0.01)
-		surv.rotation.y = PI
 		_body.add_child(surv)
+		var aabb := _node_aabb(surv, Transform3D.IDENTITY)
+		var h := aabb.size.y
+		if h > 0.001:
+			var sc := 1.75 / h
+			surv.scale = Vector3(sc, sc, sc)
+			var a2 := _node_aabb(surv, Transform3D.IDENTITY)
+			var center := a2.position + a2.size * 0.5
+			surv.position.x -= center.x
+			surv.position.z -= center.z
+			surv.position.y -= a2.position.y
+		surv.rotation.y = PI
 		# Hide primitive body when real model is present.
 		_torso.visible = false
 		_head_mesh.visible = false
@@ -349,18 +393,18 @@ func rebuild_weapons() -> void:
 func _gun_cfg(wname: String) -> Dictionary:
 	match wname:
 		"Shotgun":
-			return {"path":"res://models/guns128/gun-shotgun-new/scene.gltf","muzzle_z":-0.52,"pos":Vector3(0.0,-0.05,-0.08),"rot":Vector3(0,PI,0),"scale":0.18,"arms_pos":Vector3(0,-1.20,-0.10),"arms_rot":Vector3(0,PI,0)}
+			return {"path":"res://models/guns128/gun-shotgun-new/scene.gltf","muzzle_z":-0.52,"pos":Vector3(0.0,-0.06,-0.10),"rot":Vector3(0,PI,0),"target_len":0.75,"arms_pos":Vector3(0,-1.20,-0.10),"arms_rot":Vector3(0,PI,0)}
 		"SMG":
-			return {"path":"res://models/guns128/gun-smg-uzi/scene.gltf","muzzle_z":-0.40,"pos":Vector3(0.0,-0.03,-0.06),"rot":Vector3(0,PI,0),"scale":0.16,"arms_pos":Vector3(0,-1.18,-0.10),"arms_rot":Vector3(0,PI,0)}
+			return {"path":"res://models/guns128/gun-smg-uzi/scene.gltf","muzzle_z":-0.40,"pos":Vector3(0.0,-0.04,-0.08),"rot":Vector3(0,PI,0),"target_len":0.45,"arms_pos":Vector3(0,-1.18,-0.10),"arms_rot":Vector3(0,PI,0)}
 		"Rifle":
-			return {"path":"res://models/guns128/gun-rifle-m4/scene.gltf","muzzle_z":-0.58,"pos":Vector3(0.0,-0.04,-0.10),"rot":Vector3(0,PI,0),"scale":0.16,"arms_pos":Vector3(0,-1.22,-0.12),"arms_rot":Vector3(0,PI,0)}
+			return {"path":"res://models/guns128/gun-rifle-m4/scene.gltf","muzzle_z":-0.58,"pos":Vector3(0.0,-0.05,-0.12),"rot":Vector3(0,PI,0),"target_len":0.85,"arms_pos":Vector3(0,-1.22,-0.12),"arms_rot":Vector3(0,PI,0)}
 		"Sniper":
-			return {"path":"res://models/gun-sniper.glb","muzzle_z":-0.625,"pos":Vector3(0,0,0),"rot":Vector3.ZERO,"scale":1.0,"arms_pos":Vector3(0,-1.25,-0.11),"arms_rot":Vector3(0,PI,0)}
+			return {"path":"res://models/gun-sniper.glb","muzzle_z":-0.625,"pos":Vector3(0,0,0),"rot":Vector3.ZERO,"target_len":0.0,"arms_pos":Vector3(0,-1.25,-0.11),"arms_rot":Vector3(0,PI,0)}
 		"AK-47":
-			return {"path":"res://models/gun-ak47.glb","muzzle_z":-0.493,"pos":Vector3(0,0,0),"rot":Vector3.ZERO,"scale":1.0,"arms_pos":Vector3(0,-1.25,-0.11),"arms_rot":Vector3(0,PI,0)}
+			return {"path":"res://models/gun-ak47.glb","muzzle_z":-0.493,"pos":Vector3(0,0,0),"rot":Vector3.ZERO,"target_len":0.0,"arms_pos":Vector3(0,-1.25,-0.11),"arms_rot":Vector3(0,PI,0)}
 		_:
 			# Pistol (default) uses staged pistol model.
-			return {"path":"res://models/guns128/gun-pistol-new.glb","muzzle_z":-0.42,"pos":Vector3(0.0,-0.03,-0.02),"rot":Vector3(0,PI,0),"scale":0.16,"arms_pos":Vector3(0,-1.18,-0.08),"arms_rot":Vector3(0,PI,0)}
+			return {"path":"res://models/guns128/gun-pistol-new.glb","muzzle_z":-0.42,"pos":Vector3(0.0,-0.04,-0.06),"rot":Vector3(0,PI,0),"target_len":0.32,"arms_pos":Vector3(0,-1.18,-0.08),"arms_rot":Vector3(0,PI,0)}
 
 
 ## The gun in Jesse's hands changes shape per weapon, so the viewmodel
@@ -380,11 +424,13 @@ func _update_viewmodel_gun() -> void:
 	var muzzle_z := float(cfg.get("muzzle_z", -0.41))
 	_vm_gun_glb = _kilnz_gun(path, _vm_gun)
 	if _vm_gun_glb != null:
-		_vm_gun_glb.position = cfg.get("pos", Vector3.ZERO)
+		var target_len := float(cfg.get("target_len", 0.0))
+		if target_len > 0.0:
+			_normalize_gun(_vm_gun_glb, target_len)
+		var base_pos: Vector3 = cfg.get("pos", Vector3.ZERO)
+		_vm_gun_glb.position += base_pos
 		var rot: Vector3 = cfg.get("rot", Vector3.ZERO)
 		_vm_gun_glb.rotation = rot
-		var sc := float(cfg.get("scale", 1.0))
-		_vm_gun_glb.scale = Vector3(sc, sc, sc)
 	if _muzzle_quad != null:
 		_muzzle_quad.position.z = muzzle_z - 0.05
 	# Arms grip/offset per weapon (A6).
@@ -397,9 +443,11 @@ func _update_viewmodel_gun() -> void:
 	if _tp_gun != null:
 		_tp_gun_glb = _kilnz_gun(path, _tp_gun)
 		if _tp_gun_glb != null:
+			var target_len2 := float(cfg.get("target_len", 0.0))
+			if target_len2 > 0.0:
+				_normalize_gun(_tp_gun_glb, target_len2 * 0.85)
 			_tp_gun_glb.rotation.y = PI
-			_tp_gun_glb.scale = Vector3(0.85 * float(cfg.get("scale", 1.0)), 0.85 * float(cfg.get("scale", 1.0)), 0.85 * float(cfg.get("scale", 1.0)))
-			_tp_gun_glb.position = cfg.get("pos", Vector3.ZERO) * 0.8
+			_tp_gun_glb.position += cfg.get("pos", Vector3.ZERO) * 0.6
 
 
 ## Swap the first-person arms GLB. Both arm sets face +Z in model space,

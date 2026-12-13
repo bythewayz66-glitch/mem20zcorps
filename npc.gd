@@ -97,6 +97,28 @@ func _find_anim(n: Node) -> AnimationPlayer:
 	return null
 
 
+func _model_aabb(n: Node, t: Transform3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var nt := t
+	if n is Node3D:
+		nt = t * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		var a: AABB = nt * (n as MeshInstance3D).get_aabb()
+		out = a
+		first = false
+	for c in n.get_children():
+		var a2 := _model_aabb(c, nt)
+		if a2.size == Vector3.ZERO:
+			continue
+		if first:
+			out = a2
+			first = false
+		else:
+			out = out.merge(a2)
+	return out
+
+
 func _build_model() -> void:
 	if cop:
 		# Real officer GLB (T-posed, ~1.75 m, feet at y=0, faces +Z).
@@ -123,9 +145,9 @@ func _build_model() -> void:
 	# A4: real townsfolk models (varied). Clips: granny ArmatureAction_001,
 	# mechanic mixamo_com, kim mixamo_com (per CREDITS; walk cycle not guaranteed).
 	var choices := [
-		{"path":"res://models/npc-granny/scene.gltf","scale":0.01,"rot":0.0,"clip":"ArmatureAction_001"},
-		{"path":"res://models/npc-mechanic.glb","scale":0.01,"rot":PI,"clip":"mixamo_com"},
-		{"path":"res://models/npc-kim.glb","scale":0.01,"rot":PI,"clip":"mixamo_com"},
+		{"path":"res://models/npc-granny/scene.gltf","rot":0.0,"clip":"ArmatureAction_001"},
+		{"path":"res://models/npc-mechanic.glb","rot":PI,"clip":"mixamo_com"},
+		{"path":"res://models/npc-kim.glb","rot":PI,"clip":"mixamo_com"},
 	]
 	var pick: Dictionary = choices[_rng.randi_range(0, choices.size() - 1)]
 	var ps := load(String(pick["path"])) as PackedScene
@@ -133,16 +155,27 @@ func _build_model() -> void:
 	scale = Vector3(s, s, s)
 	if ps != null:
 		var inst := ps.instantiate() as Node3D
-		inst.scale = Vector3(float(pick["scale"]), float(pick["scale"]), float(pick["scale"]))
-		inst.rotation.y = float(pick["rot"])
 		add_child(inst)
+		var aabb := _model_aabb(inst, Transform3D.IDENTITY)
+		var h := aabb.size.y
+		if h > 0.001:
+			var sc := 1.7 / h
+			inst.scale = Vector3(sc, sc, sc)
+			var a2 := _model_aabb(inst, Transform3D.IDENTITY)
+			var center := a2.position + a2.size * 0.5
+			inst.position.x -= center.x
+			inst.position.z -= center.z
+			inst.position.y -= a2.position.y
+		inst.rotation.y = float(pick.get("rot", 0.0))
 		var anim := _find_anim(inst)
 		if anim != null:
+			anim.active = true
 			var aname := String(pick.get("clip", ""))
 			if aname != "" and anim.has_animation(aname):
 				anim.play(aname)
 			elif anim.get_animation_list().size() > 0:
 				anim.play(anim.get_animation_list()[0])
+
 		_bubble = Label3D.new()
 		_bubble.position = Vector3(0, 2.05, 0)
 		_bubble.pixel_size = 0.045
