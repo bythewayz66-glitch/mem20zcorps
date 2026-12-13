@@ -268,6 +268,7 @@ func _ready() -> void:
 		wave = 1
 		_show_banner("RACE TRACK — DRIVE THE SANREMO")
 		_say_dialogue("tr-2-01", true)
+		_say_dialogue("tr-2-03", true)
 	elif String(level["layout"]) == "roof":
 		# Roof boss arena (v1.18.0): OpenClaw final fight.
 		state = "roof"
@@ -1984,6 +1985,24 @@ func _nearest_town_car_pos(max_dist: float) -> Vector3:
 	return best
 
 
+func _nearest_traffic_vehicle(max_dist: float) -> TrafficVehicle:
+	if player == null:
+		return null
+	var best: TrafficVehicle = null
+	var best_d := max_dist
+	for v in _traffic:
+		if not is_instance_valid(v):
+			continue
+		var tv := v as TrafficVehicle
+		if tv == null:
+			continue
+		var d := tv.global_position.distance_to(player.global_position)
+		if d < best_d:
+			best_d = d
+			best = tv
+	return best
+
+
 func current_street() -> String:
 	var best := ""
 	var best_d := 12.0
@@ -2806,11 +2825,21 @@ func _roam_tick(delta: float) -> void:
 		_hide_prompt()
 	# A9/C2: town carjacking/driving gated behind car skill from track tutorial.
 	if not _driving:
+		var tv := _nearest_traffic_vehicle(4.0)
 		var car_near := _nearest_town_car_pos(3.5)
-		if car_near != Vector3.INF and bool(save_data.get("car_skill", false)):
-			_show_prompt("DRIVE CAR  [E]", "enter_town_car")
-		elif _prompt_action == "enter_town_car":
-			_hide_prompt()
+		if bool(save_data.get("car_skill", false)):
+			if tv != null:
+				_show_prompt("CARJACK %s  [E]" % String(tv.kind).to_upper(), "enter_town_car")
+			elif car_near != Vector3.INF:
+				_show_prompt("DRIVE CAR  [E]", "enter_town_car")
+			elif _prompt_action == "enter_town_car":
+				_hide_prompt()
+		else:
+			if tv != null or car_near != Vector3.INF:
+				# show lock hint only once on proximity edge? keep simple: no constant banner
+				pass
+			if _prompt_action == "enter_town_car":
+				_hide_prompt()
 	# 1.29.0: police station interior (A10 staged).
 	if _police_building_pos != Vector3.ZERO and not _in_police_interior:
 		var door_pos := _police_building_pos + Vector3(0, 0, maxf(2.5, _police_building_size.z * 0.35))
@@ -3066,21 +3095,50 @@ func _enter_town_car() -> void:
 	if not bool(save_data.get("car_skill", false)):
 		_show_banner("CAR LOCKED — Complete Race Track tutorial to unlock driving/carjacking")
 		return
-	var pos := _nearest_town_car_pos(3.5)
-	if pos == Vector3.INF:
+	# Prefer occupied traffic vehicle for A9 carjacking.
+	var tv := _nearest_traffic_vehicle(4.0)
+	if tv != null:
+		var pos := tv.global_position
+		var yaw := tv.rotation.y
+		var kind := String(tv.kind)
+		var variant := String(tv.variant)
+		# Driver flees (simple fleeing NPC).
+		var runner := TownNPC.new()
+		runner.game = self
+		runner.route = [pos + Vector3(2, 0, 2), pos + Vector3(18, 0, 18)]
+		runner.route_i = 1
+		runner.speed = 3.2
+		runner.position = pos + Vector3(1.2, 0, 0)
+		add_child(runner)
+		_npcs.append(runner)
+		# Remove occupied vehicle.
+		_traffic.erase(tv)
+		tv.queue_free()
+		# Noise consequence (cop rule uses Noise threshold).
+		_noise = minf(100.0, _noise + 35.0)
+		_show_banner("DRIVER FLEES! CARJACKED")
+		if _town_car_node != null and is_instance_valid(_town_car_node):
+			_town_car_node.queue_free()
+		_town_car_node = _spawn_drivable_car(pos + Vector3(0, 0.05, 0), "TownCar", kind, variant)
+		_town_car_node.rotation.y = yaw
+		_track_car = _town_car_node
+		_enter_car()
+		return
+	var pos2 := _nearest_town_car_pos(3.5)
+	if pos2 == Vector3.INF:
 		return
 	# Spawn or reuse a drivable town car.
 	if _town_car_node == null or not is_instance_valid(_town_car_node):
-		_town_car_node = _spawn_drivable_car(pos + Vector3(0, 0.05, 0), "TownCar")
+		_town_car_node = _spawn_drivable_car(pos2 + Vector3(0, 0.05, 0), "TownCar")
 	else:
 		# move to nearest car position if far
-		if _town_car_node.global_position.distance_to(pos) > 6.0:
-			_town_car_node.global_position = pos + Vector3(0, 0.05, 0)
+		if _town_car_node.global_position.distance_to(pos2) > 6.0:
+			_town_car_node.global_position = pos2 + Vector3(0, 0.05, 0)
 	_track_car = _town_car_node
 	_enter_car()
 
 
-func _spawn_drivable_car(pos: Vector3, nm: String) -> CharacterBody3D:
+func _spawn_drivable_car(pos: Vector3, nm: String, kind: String = "car", variant: String = "") -> CharacterBody3D:
 	var car := CharacterBody3D.new()
 	car.name = nm
 	car.position = pos
@@ -3089,16 +3147,35 @@ func _spawn_drivable_car(pos: Vector3, nm: String) -> CharacterBody3D:
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.9, 1.2, 4.3)
+	if kind == "truck":
+		shape.size = Vector3(2.0, 1.6, 5.7)
+	elif kind == "motorcycle" or kind == "bike":
+		shape.size = Vector3(0.9, 1.2, 2.2)
 	col.shape = shape
-	col.position = Vector3(0, 0.6, 0)
+	col.position = Vector3(0, shape.size.y * 0.5, 0)
 	car.add_child(col)
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	car.add_child(visual)
-	var glb := _kilnz_instance("res://models/swap/sanremo_70.glb", visual, Vector3.ZERO)
+	var glb: Node3D = null
+	match kind:
+		"truck":
+			glb = _kilnz_instance("res://models/swap/truck_tow.glb", visual, Vector3.ZERO)
+		"motorcycle":
+			glb = _kilnz_instance("res://models/swap/motorcycle_suzuki.glb", visual, Vector3.ZERO)
+		"bike":
+			glb = _kilnz_instance("res://models/swap/bicycle.glb", visual, Vector3.ZERO)
+		_:
+			if variant != "":
+				glb = _kilnz_instance("res://models/sedan-%s.glb" % variant, visual, Vector3.ZERO)
+				if glb != null:
+					glb.scale = Vector3(0.3, 0.3, 0.3)
+			else:
+				glb = _kilnz_instance("res://models/swap/sanremo_70.glb", visual, Vector3.ZERO)
+				if glb != null:
+					glb.rotation.y = PI / 2.0
 	if glb != null:
-		glb.name = "Sanremo"
-		glb.rotation.y = PI / 2.0
+		glb.name = "VehicleVisual"
 	return car
 
 func _enter_car() -> void:
@@ -3863,7 +3940,7 @@ func _maybe_show_level_tutorial() -> void:
 				key = "town_intro"
 				if key in seen:
 					return
-				msg = "TUTORIAL: Explore La Jara. Use E/USE on doors/cars. Hold H to heal."
+				msg = "TUTORIAL: Explore La Jara. Move with stick/WASD. FIRE shoots. USE/E interacts. Tap minimap to set waypoint. Tower/Track may download packs."
 			else:
 				return
 	seen.append(key)
@@ -4822,7 +4899,7 @@ func _say_dialogue(id: String, force: bool = false) -> void:
 	if not force and (now - last) < 60.0:
 		return
 	# story lines fire once per save
-	var once_ids := ["ev-2-01","ev-2-02","ev-2-03","ev-2-04","ev-2-05","ev-2-06","ev-2-07","ev-2-08","ev-2-09","ev-2-10","ev-2-11","ev-2-12","tw-2-01","tw-2-02","tw-2-03","tw-2-04","tw-2-05","tw-2-06","oc-2-01","oc-2-04","oc-2-06","oc-2-07","oc-2-08","tr-2-02"]
+	var once_ids := ["ev-2-01","ev-2-02","ev-2-03","ev-2-04","ev-2-05","ev-2-06","ev-2-07","ev-2-08","ev-2-09","ev-2-10","ev-2-11","ev-2-12","tw-2-01","tw-2-02","tw-2-03","tw-2-04","tw-2-05","tw-2-06","oc-2-01","oc-2-02","oc-2-04","oc-2-06","oc-2-07","oc-2-08","tr-2-02","tr-2-03"]
 	if id in once_ids:
 		if bool(_dialogue_seen.get(id, false)):
 			return
