@@ -12,6 +12,24 @@ var game: Node = null
 var big := false
 
 
+func _gui_input(event: InputEvent) -> void:
+	if game == null:
+		return
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	# Convert minimap click to world XZ.
+	var local: Vector2 = mb.position
+	var half: float = float(game.arena_half)
+	var scale := minf(size.x, size.y) / (half * 2.0 + 10.0)
+	var world_xz := (local - size * 0.5) / scale
+	if game.has_method("set_waypoint_from_map"):
+		game.call("set_waypoint_from_map", Vector3(world_xz.x, 0.0, world_xz.y))
+	accept_event()
+
+
 func _to_map(p: Vector3) -> Vector2:
 	var half: float = game.arena_half
 	var scale := minf(size.x, size.y) / (half * 2.0 + 10.0)
@@ -79,6 +97,14 @@ func _draw() -> void:
 			if nm != "":
 				var bp := _to_map(Vector3(float(bd["x"]), 0, float(bd["z"])))
 				draw_string(font, bp + Vector2(-24, -8), nm.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, gold)
+	# Waypoint marker (1.29.0).
+	if game.has_method("get_waypoint_world") and bool(game.call("get_waypoint_world_active")):
+		var wp: Vector3 = game.call("get_waypoint_world")
+		var wpp := _to_map(wp)
+		draw_circle(wpp, 5.0 if not big else 8.0, Color(1.0, 0.9, 0.2, 0.95))
+		draw_arc(wpp, 9.0 if not big else 14.0, 0, TAU, 20, Color(1.0, 0.9, 0.2, 0.95), 2.0)
+		if game.player != null:
+			draw_line(_to_map(game.player.global_position), wpp, Color(1.0, 0.9, 0.2, 0.35), 1.5)
 	# Zombies (red) then the player (green) on top.
 	var zd := 3.0 if not big else 5.0
 	for z in game.zombies:

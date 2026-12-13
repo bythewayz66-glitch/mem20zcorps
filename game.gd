@@ -95,6 +95,18 @@ var _pack_manifest_loaded := false
 var _pack_manifest_error := ""
 var _pack_manifest_retry_action := ""
 var _pack_manifest_retry_pack := ""
+# 1.29.0 police station (A10 staged integration)
+var _police_building_pos := Vector3.ZERO
+var _police_building_size := Vector3.ZERO
+var _police_interior_node: Node3D = null
+var _police_interior_spawn := Vector3.ZERO
+var _in_police_interior := false
+var _police_return_pos := Vector3.ZERO
+# 1.29.0 waypoint helper (minimap tap)
+var _waypoint_active := false
+var _waypoint_pos := Vector3.ZERO
+var _waypoint_marker: Node3D = null
+var _waypoint_label: Label = null
 var _pack_download_http: HTTPRequest = null
 var _pack_download_name := ""
 var _pack_download_entry: Dictionary = {}
@@ -377,12 +389,12 @@ func _build_environment() -> void:
 			_ambient_energy = 1.3
 		else:
 			# Night but keep sky readable (A3): visible moonlit sky, not pitch black.
-			sky_top = Color(0.04, 0.08, 0.18)
-			sky_horizon = Color(0.18, 0.22, 0.35)
-			moon_col = Color(0.75, 0.82, 1.0)
-			fog_col = Color(0.10, 0.12, 0.18)
-			_sun_energy = 1.2
-			_ambient_energy = 0.9
+			sky_top = Color(0.12, 0.20, 0.36)
+			sky_horizon = Color(0.34, 0.42, 0.56)
+			moon_col = Color(0.90, 0.95, 1.0)
+			fog_col = Color(0.22, 0.26, 0.34)
+			_sun_energy = 2.0
+			_ambient_energy = 1.8
 	# A3 (v1.26.0): make sky/sun plainly visible. ProceduralSkyMaterial sun disc
 	# settings + lower fog density in town were the main visibility issue.
 	sm.sky_top_color = sky_top
@@ -1649,10 +1661,26 @@ func _build_real_building(b: Dictionary, win_mat: Material, idx: int) -> void:
 	prim.name = "Building_%d" % idx
 	if not swap.is_empty():
 		prim.mesh = null
-		var glb := _kilnz_instance("res://models/swap/%s.glb" % String(swap["model"]), self, Vector3(x, 0, z))
-		if glb != null:
-			glb.rotation.y = float(swap["rot"])
-			glb.name = "Swap_" + String(swap["model"])
+		var model_name := String(swap["model"])
+		var model_path := "res://models/swap/%s.glb" % model_name
+		# v1.29.0: replace old police placeholders with staged CC0/CC-BY exterior.
+		var is_police := model_name.begins_with("police_station")
+		if is_police:
+			if model_name == "police_station_vinish":
+				model_path = "res://models/buildings/police_station_exterior.glb"
+			else:
+				# Keep only one police station model on the map; hide duplicate placeholders.
+				model_path = ""
+		if model_path != "":
+			var glb := _kilnz_instance(model_path, self, Vector3(x, 0, z))
+			if glb != null:
+				glb.rotation.y = float(swap["rot"])
+				glb.name = "Swap_" + model_name
+				# Ground and fit to lot to prevent floating/oversized swapped buildings (1.29 playtest).
+				_fit_building_model(glb, w, d, h, is_police)
+				if is_police:
+					_police_building_pos = Vector3(x, 0, z)
+					_police_building_size = Vector3(w, h, d)
 	elif w >= 4.0 and h >= 4.0:
 		var floors := mini(int(h / 3.0), 2)
 		var n := clampi(int(w / 4.0), 1, 4)
@@ -1715,6 +1743,19 @@ func _build_swap() -> void:
 			continue
 		inst.rotation.y = float(sd["rot"])
 		inst.name = "Swap_" + model
+		# 1.29.0: ground standalone swaps (keep intended placement; avoid floating props).
+		var aabb := _model_aabb(inst, Transform3D.IDENTITY)
+		if aabb.size != Vector3.ZERO:
+			# Ground only; preserve XZ anchor.
+			inst.position.y -= aabb.position.y
+			# Cap absurdly huge standalones (playtest: giant pieces blocking areas).
+			var max_dim := maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+			var declared_max := maxf(float(sd.get("w", max_dim)), maxf(float(sd.get("d", max_dim)), float(sd.get("h", max_dim))))
+			if max_dim > 0.001 and declared_max > 0.001 and max_dim > declared_max * 3.0:
+				var sc := (declared_max * 1.5) / max_dim
+				inst.scale = Vector3(sc, sc, sc)
+				var a2 := _model_aabb(inst, Transform3D.IDENTITY)
+				inst.position.y -= a2.position.y
 		if sd.has("hide"):
 			# This GLB owns that lot (e.g. Vidonis on the Alta lot):
 			# hide the lot's prim box so it doesn't poke through the
@@ -1835,7 +1876,7 @@ func _build_railways() -> void:
 # v1.12.0: cloud puffs over the town, drifting east in _process. Town only.
 func _build_clouds() -> void:
 	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(1.0, 1.0, 1.0, 0.35)
+	cm.albedo_color = Color(0.62, 0.90, 0.58, 0.38)  # 1.29: green-hued clouds (Jesse art direction)
 	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cm.roughness = 1.0
 	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -2108,6 +2149,85 @@ func _normalize_instance(inst: Node3D, target_max: float) -> void:
 	inst.position.x -= center.x
 	inst.position.z -= center.z
 	inst.position.y -= a2.position.y
+
+
+func _fit_building_model(inst: Node3D, lot_w: float, lot_d: float, lot_h: float, is_police: bool, center_xz: bool = true) -> void:
+	# Ground and fit swapped building models to their lot to prevent floating/oversized
+	# geometry (1.29 playtest items 5/6/7/8). Keeps collision prim as authority.
+	var aabb := _model_aabb(inst, Transform3D.IDENTITY)
+	if aabb.size == Vector3.ZERO:
+		return
+	# Some authored models have huge plot extents (e.g. police exterior 44x40 incl lawn/cars).
+	# Fit footprint to lot with a small margin; cap height to lot height with a sane max.
+	var margin := 0.9
+	var target_w: float = maxf(2.0, lot_w * margin)
+	var target_d: float = maxf(2.0, lot_d * margin)
+	var target_h: float = clampf(lot_h, 3.0, 10.0)
+	if is_police:
+		# Prefer building mass over lawn: allow slight over-lot width but keep controlled.
+		target_w = maxf(6.0, lot_w * 0.95)
+		target_d = maxf(6.0, lot_d * 0.95)
+		target_h = 6.5
+	var sx: float = target_w / maxf(0.01, aabb.size.x)
+	var sz: float = target_d / maxf(0.01, aabb.size.z)
+	var sy: float = target_h / maxf(0.01, aabb.size.y)
+	# Uniform scale based on dominant footprint fit, then clamp height.
+	var s: float = minf(sx, sz)
+	s = minf(s, sy * 1.2)
+	# Avoid absurd upscaling/downscaling from broken bounds.
+	s = clampf(s, 0.02, 4.0)
+	inst.scale = Vector3(s, s, s)
+	var a2 := _model_aabb(inst, Transform3D.IDENTITY)
+	var center := a2.position + a2.size * 0.5
+	if center_xz:
+		inst.position.x -= center.x
+		inst.position.z -= center.z
+	inst.position.y -= a2.position.y
+
+
+func _merge_static_meshes(root: Node3D) -> int:
+	# Merge MeshInstance3D geometry into one MeshInstance3D per material to reduce draw calls.
+	# Used for 1.29 police interior (877 meshes). Keeps transforms/materials.
+	var buckets: Dictionary = {} # Material -> SurfaceTool
+	var count := 0
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if not (n is MeshInstance3D):
+			continue
+		var mi := n as MeshInstance3D
+		var mesh := mi.mesh
+		if mesh == null:
+			continue
+		count += 1
+		var xf: Transform3D = root.global_transform.affine_inverse() * mi.global_transform
+		for si in range(mesh.get_surface_count()):
+			var mat: Material = mi.get_active_material(si)
+			var key := mat.get_instance_id() if mat != null else 0
+			if not buckets.has(key):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				buckets[key] = {"st": st, "mat": mat}
+			var entry: Dictionary = buckets[key]
+			var st: SurfaceTool = entry["st"]
+			st.set_material(mat)
+			st.append_from(mesh, si, xf)
+		mi.visible = false
+	for k in buckets.keys():
+		var entry: Dictionary = buckets[k]
+		var st: SurfaceTool = entry["st"]
+		st.index()
+		var merged := st.commit()
+		if merged == null:
+			continue
+		var out := MeshInstance3D.new()
+		out.name = "Merged_%s" % str(k)
+		out.mesh = merged
+		out.material_override = entry["mat"]
+		root.add_child(out)
+	return count
 
 
 func _kilnz_instance(path: String, parent: Node, pos: Vector3) -> Node3D:
@@ -2663,6 +2783,7 @@ func _roam_tick(delta: float) -> void:
 			_quit_to_title()
 	else:
 		_roam_exit_armed = false
+	_waypoint_tick()
 	if _minimap != null:
 		_minimap.queue_redraw()
 	if _street_label != null and player != null:
@@ -2689,6 +2810,18 @@ func _roam_tick(delta: float) -> void:
 		if car_near != Vector3.INF and bool(save_data.get("car_skill", false)):
 			_show_prompt("DRIVE CAR  [E]", "enter_town_car")
 		elif _prompt_action == "enter_town_car":
+			_hide_prompt()
+	# 1.29.0: police station interior (A10 staged).
+	if _police_building_pos != Vector3.ZERO and not _in_police_interior:
+		var door_pos := _police_building_pos + Vector3(0, 0, maxf(2.5, _police_building_size.z * 0.35))
+		if player != null and player.global_position.distance_to(door_pos) < 4.0:
+			_show_prompt("LA JARA POLICE STATION — ENTER  [E]", "enter_police")
+		elif _prompt_action == "enter_police":
+			_hide_prompt()
+	elif _in_police_interior:
+		if player != null and player.global_position.distance_to(_police_interior_spawn) < 2.5:
+			_show_prompt("EXIT POLICE STATION  [E]", "exit_police")
+		elif _prompt_action == "exit_police":
 			_hide_prompt()
 
 	# A11: random event triggers in town.
@@ -2864,6 +2997,67 @@ func _build_track_car(pos: Vector3) -> void:
 	_car_yaw = car.rotation.y
 	_car_speed = 0.0
 	_driving = false
+
+
+func _ensure_police_interior() -> void:
+	if _police_interior_node != null and is_instance_valid(_police_interior_node):
+		return
+	var root := Node3D.new()
+	root.name = "PoliceInterior"
+	root.position = Vector3(0, -500, 0)
+	add_child(root)
+	_police_interior_node = root
+	var ps := load("res://models/buildings/police_station_interior.glb") as PackedScene
+	if ps == null:
+		push_error("Police interior missing: res://models/buildings/police_station_interior.glb")
+		return
+	var inst := ps.instantiate() as Node3D
+	root.add_child(inst)
+	# Normalize to real size (14.7 x 3.05 x 11.0m per credits) and ground.
+	var aabb := _model_aabb(inst, Transform3D.IDENTITY)
+	if aabb.size != Vector3.ZERO:
+		# Keep authored meters scale; just ground and center XZ.
+		var center := aabb.position + aabb.size * 0.5
+		inst.position.x -= center.x
+		inst.position.z -= center.z
+		inst.position.y -= aabb.position.y
+	# Merge static meshes for mobile draw-call cost (877 meshes in source).
+	var before := 0
+	var after_merge := _merge_static_meshes(inst)
+	print("Police interior merge: merged source mesh instances=%d" % after_merge)
+	# Simple floor collision / bounds.
+	var a2 := _model_aabb(inst, Transform3D.IDENTITY)
+	var size := a2.size
+	if size == Vector3.ZERO:
+		size = Vector3(15, 3, 11)
+	var floor := _box(root, Vector3(maxf(4.0, size.x + 1.0), 0.2, maxf(4.0, size.z + 1.0)), Vector3(0, -0.1, 0), _mat(Color(0.2,0.2,0.22)), true)
+	floor.name = "PoliceFloor"
+	# Ceiling/walls light
+	var l := _light(root, Vector3(0, 2.6, 0), Color(0.95, 0.95, 1.0), 2.5, 18.0)
+	l.name = "PoliceLight"
+	_police_interior_spawn = root.global_position + Vector3(0, 0.2, maxf(1.0, size.z * 0.35))
+
+
+func _enter_police_interior() -> void:
+	if state != "roam" or _driving or player == null:
+		return
+	_ensure_police_interior()
+	_police_return_pos = player.global_position + Vector3(0, 0, 2.0)
+	_in_police_interior = true
+	player.global_position = _police_interior_spawn
+	player.velocity = Vector3.ZERO
+	_show_banner("LA JARA POLICE STATION")
+	_hide_prompt()
+
+
+func _exit_police_interior() -> void:
+	if not _in_police_interior or player == null:
+		return
+	_in_police_interior = false
+	player.global_position = _police_return_pos
+	player.velocity = Vector3.ZERO
+	_show_banner("BACK TO TOWN")
+	_hide_prompt()
 
 
 func _enter_town_car() -> void:
@@ -3360,6 +3554,10 @@ func _do_prompt_action() -> void:
 			_enter_town_car()
 		"exit_car":
 			_exit_car()
+		"enter_police":
+			_enter_police_interior()
+		"exit_police":
+			_exit_police_interior()
 		"event_supply":
 			_start_event(Levels.EVENT_SUPPLY_INDEX)
 		"event_cache":
@@ -3846,15 +4044,18 @@ func _hit_scan(origin: Vector3, dir: Vector3, range_m: float, damage: float) -> 
 				best_boss_dist = along_b
 				best_boss_point = closest_b
 				best_boss_head = closest_b.y >= boss.head_height() - 0.5
+	# 1.29.0: SPECIAL Power track boosts player-dealt weapon damage.
+	var power_lvl := int((save_data.get("special_upgrades", {}) as Dictionary).get("power", 0))
+	var final_damage := damage * (1.0 + 0.12 * float(clampi(power_lvl, 0, 3)))
 	if best_boss != null and (best == null or best_boss_dist < best_dist):
-		var died_boss: bool = best_boss.take_damage(damage, best_boss_head)
+		var died_boss: bool = best_boss.take_damage(final_damage, best_boss_head)
 		AudioGen.play_hit(self)
 		_spawn_hit_spark(best_boss_point)
 		if died_boss:
 			pass  # Score/tokens handled in _on_boss_died via signal.
 		return
 	if best != null:
-		var died_now: bool = best.take_damage(damage, best_head)
+		var died_now: bool = best.take_damage(final_damage, best_head)
 		AudioGen.play_hit(self)
 		_spawn_hit_spark(best_point)
 		if died_now:
@@ -4235,6 +4436,13 @@ func _build_hud() -> void:
 	_street_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_street_label.visible = String(level["layout"]) == "town"
 	hud.add_child(_street_label)
+	_waypoint_label = _hlabel("", 16, Color(1.0, 0.9, 0.2))
+	_waypoint_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_waypoint_label.position = Vector2(-220, 76)
+	_waypoint_label.size = Vector2(440, 24)
+	_waypoint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_waypoint_label.visible = false
+	hud.add_child(_waypoint_label)
 	# Boss cutscene letterbox + caption (hidden until a boss moment).
 	_cutscene_top = ColorRect.new()
 	_cutscene_top.color = Color(0, 0, 0, 1)
@@ -5050,6 +5258,101 @@ func _set_pack_status(text: String, show_cancel: bool = false) -> void:
 
 func _clear_pack_status() -> void:
 	_set_pack_status("", false)
+
+
+func get_waypoint_world() -> Vector3:
+	return _waypoint_pos
+
+
+func get_waypoint_world_active() -> bool:
+	return _waypoint_active
+
+
+func set_waypoint_from_map(world_pos: Vector3) -> void:
+	if String(level.get("layout","")) != "town":
+		return
+	_waypoint_pos = Vector3(world_pos.x, 0.0, world_pos.z)
+	_waypoint_active = true
+	_ensure_waypoint_marker()
+	_update_waypoint_marker()
+	_show_banner("WAYPOINT SET")
+	if _minimap != null:
+		_minimap.queue_redraw()
+	if _map_view != null:
+		_map_view.queue_redraw()
+
+
+func _ensure_waypoint_marker() -> void:
+	if _waypoint_marker != null and is_instance_valid(_waypoint_marker):
+		return
+	var root := Node3D.new()
+	root.name = "WaypointMarker"
+	add_child(root)
+	_waypoint_marker = root
+	var pole := _cyl(root, 0.08, 0.08, 3.0, Vector3(0, 1.5, 0), _mat(Color(1.0, 0.9, 0.2)), false)
+	pole.name = "Pole"
+	var top := _cyl(root, 0.45, 0.0, 0.8, Vector3(0, 3.2, 0), _mat(Color(1.0, 0.85, 0.1)), false)
+	top.name = "Top"
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.7
+	tor.outer_radius = 1.0
+	ring.mesh = tor
+	ring.position = Vector3(0, 0.15, 0)
+	ring.material_override = _mat(Color(1.0, 0.9, 0.2))
+	root.add_child(ring)
+
+
+func _update_waypoint_marker() -> void:
+	if _waypoint_marker == null or not is_instance_valid(_waypoint_marker):
+		return
+	_waypoint_marker.visible = _waypoint_active
+	if _waypoint_active:
+		_waypoint_marker.global_position = Vector3(_waypoint_pos.x, 0.0, _waypoint_pos.z)
+
+
+func _clear_waypoint(arrived: bool = false) -> void:
+	_waypoint_active = false
+	if _waypoint_marker != null and is_instance_valid(_waypoint_marker):
+		_waypoint_marker.visible = false
+	if arrived:
+		_show_banner("WAYPOINT REACHED")
+	if _minimap != null:
+		_minimap.queue_redraw()
+	if _map_view != null:
+		_map_view.queue_redraw()
+
+
+func _waypoint_tick() -> void:
+	if not _waypoint_active or player == null:
+		if _waypoint_label != null:
+			_waypoint_label.visible = false
+		return
+	var to_wp := _waypoint_pos - player.global_position
+	to_wp.y = 0.0
+	var dist := to_wp.length()
+	if dist < 4.0:
+		_clear_waypoint(true)
+		if _waypoint_label != null:
+			_waypoint_label.visible = false
+		return
+	_update_waypoint_marker()
+	if _waypoint_label != null:
+		_waypoint_label.visible = true
+		# Show direction + distance; edge-of-screen style cue by using camera-relative text.
+		var cam := player.camera if player != null else null
+		var dir_text := ""
+		if cam != null:
+			var local := cam.global_transform.basis.inverse() * to_wp.normalized()
+			if absf(local.x) < 0.35:
+				dir_text = "AHEAD"
+			elif local.x < 0.0:
+				dir_text = "LEFT"
+			else:
+				dir_text = "RIGHT"
+			if local.z > 0.2:
+				dir_text = "BEHIND " + dir_text
+		_waypoint_label.text = "WAYPOINT %dm  %s (tap minimap to move/clear by arrival)" % [int(dist), dir_text]
 
 
 func _fetch_pack_manifest() -> void:
