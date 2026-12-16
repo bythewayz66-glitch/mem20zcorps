@@ -139,13 +139,15 @@ func _init() -> void:
 	_check("23:00 is night", game.daylight(23) == "night")
 	# 4. Day/night palette follows the real MST hour right now.
 	var mode := game.daylight(game.mst_hour(int(Time.get_unix_time_from_system())))
-	var want_sun := 2.0 if mode == "day" else (1.5 if mode == "dusk" else 1.2)
+	# Night sun is 2.0 since A3 (v1.26.0) readable-night palette; this
+	# check previously expected the old 1.2 and only failed at night.
+	var want_sun := 2.0 if mode == "day" else (1.5 if mode == "dusk" else 2.0)
 	_check("sun energy matches real MST mode (%s)" % mode, absf(game._sun_energy - want_sun) < 0.01)
 	var sm := game._env.sky.sky_material as ProceduralSkyMaterial
 	if mode == "day":
 		_check("day palette is bright at noon", sm.sky_top_color.r > 0.3)
 	elif mode == "night":
-		_check("night palette is dark at midnight", sm.sky_top_color.r < 0.05)
+		_check("night palette is readable moonlit, not pitch black (A3)", sm.sky_top_color.r > 0.05 and sm.sky_top_color.r < 0.2)
 	else:
 		_check("dusk palette has an orange horizon", sm.sky_horizon_color.r > 0.5)
 	# 5. Swap models are in the scene: buildings, standalone, lamps.

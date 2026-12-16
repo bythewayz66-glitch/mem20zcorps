@@ -31,3 +31,32 @@ Notes for integration:
   if a clip is not a walk cycle, drive movement by code and use the
   clip as idle, or retarget — do not fake a walk.
 - Credits must ship in-game (credits screen / licenses file) per CC BY.
+
+## v1.29 staged police assets (Playto, Dec 12 2026)
+
+| Staged path | Use | Model | Author | License | Source |
+|---|---|---|---|---|---|
+| staged-129/police-interior.glb | A10 police interior | Police Station and Detective Office (starter scene) | 3DAssets.dev | CC0 1.0 | https://3dassets.dev/packs/police-station-and-detective-office |
+| staged-129/police-exterior.glb | A10 police exterior | Small Town Police Station | vinish.dev | CC BY 4.0 | https://vinish.dev/free-3d-models/police-and-fire-stations |
+
+Notes:
+- Police exterior credit (CC BY 4.0): "Small Town Police Station" by vinish.dev (https://vinish.dev/), licensed CC BY 4.0.
+- Police interior is CC0 (no attribution required) but credited here for provenance.
+- MrOne police station (CC BY-NC) is not shipped as an upgraded model.
+
+## License verification closed v1.30 (Dec 15, 2026)
+
+Verified from the Sketchfab `license.txt` records in the original
+downloads (previously only in gitignored `models/swap_src/`, so a fresh
+clone could not verify them — now recorded here):
+
+| Asset | Model | Author | License | Source |
+|---|---|---|---|---|
+| models/swap/hospital_props.glb | Free Low-Poly Hospital and Clinic Props | theskig | Sketchfab Standard (commercial use allowed) | https://sketchfab.com/3d-models/free-low-poly-hospital-and-clinic-props-f05145343097425e9a14e7eb69961a4e |
+| models/swap/subway_counter.glb | Subway Sandwich Counter | cjpcpc | Sketchfab Standard (commercial use allowed) | https://sketchfab.com/3d-models/subway-sandwich-counter-b44afccb1ca64ce09bdab458e521fd63 |
+
+Neither asset is placed in the game; both are excluded from the APK
+export preset as of v1.30 so unused payload does not ship. Note: the
+subway counter carries Subway trade dress, which a model license does
+not clear — do not place it in a commercial release without Jesse's
+explicit call.

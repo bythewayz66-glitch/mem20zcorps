@@ -60,6 +60,8 @@ var _charge_t := 0.0
 var _windup_t := 0.0
 var _recover_t := 0.0
 var _charge_dir := Vector3.ZERO
+var _charge_hit := false
+var _low_hp_said := false
 var _circle_dir := 1.0
 
 
@@ -243,6 +245,10 @@ func take_damage(amount: float, headshot: bool) -> bool:
 		return false
 	var total := amount * (2.0 if headshot else 1.0)
 	hp -= total
+	if kind == "openclaw" and not _low_hp_said and hp > 0.0 and hp <= max_hp * 0.25:
+		_low_hp_said = true
+		if game != null and is_instance_valid(game) and game.has_method("_say_dialogue"):
+			game._say_dialogue("oc-2-06", true)
 	if hp <= 0.0:
 		die()
 		return true
@@ -254,6 +260,8 @@ func die() -> void:
 		return
 	state = "dying"
 	alive = false
+	if kind == "openclaw" and game != null and is_instance_valid(game) and game.has_method("_say_dialogue"):
+		game._say_dialogue("oc-2-07", true)
 	_dying_t = 0.0
 	died.emit(self)
 
@@ -337,6 +345,8 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 		speed = TowerData.OPENCLAW_SPEED * 1.25
 		damage = TowerData.OPENCLAW_DAMAGE * 1.1
 		_show_phase_banner()
+		if game != null and is_instance_valid(game) and game.has_method("_say_dialogue"):
+			game._say_dialogue("oc-2-04", true)
 	var phase_speed_mul := 1.35 if _phase >= 2 else 1.0
 
 	# Recover after charge
@@ -365,6 +375,7 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 			# Start charge
 			_charge_t = 0.45 if _phase == 1 else 0.55
 			_charge_dir = to_player.normalized() if dist > 0.01 else Vector3(0, 0, 1)
+			_charge_hit = false
 		return
 
 	# Charge attack
@@ -384,11 +395,14 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 		rotation.z = sin(_walk_phase) * 0.08
 		# Hit player during charge
 		if dist < 2.2 and game.player_alive() and _attack_cd <= 0.0:
+			_charge_hit = true
 			_attack_cd = 0.8
 			_lunge_t = 0.25
 			game.player.take_damage(damage)
 			AudioGen.play_hit(game)
 		if _charge_t <= 0.0:
+			if not _charge_hit and game != null and is_instance_valid(game) and game.has_method("_say_dialogue"):
+				game._say_dialogue("oc-2-03")
 			_recover_t = 0.7 if _phase == 1 else 0.45
 			_attack_cd = maxf(_attack_cd, 0.6)
 		return
@@ -406,6 +420,8 @@ func _tick_openclaw(delta: float, player: Node3D, to_player: Vector3, dist: floa
 	# Decide to start a telegraphed charge.
 	if _attack_cd <= 0.0 and dist > 4.0 and dist < 18.0:
 		_windup_t = 0.75 if _phase == 1 else 0.5
+		if game != null and is_instance_valid(game) and game.has_method("_say_dialogue"):
+			game._say_dialogue("oc-2-02")
 		_attack_cd = 2.2 if _phase == 1 else 1.4
 		return
 

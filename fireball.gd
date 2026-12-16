@@ -57,5 +57,11 @@ func _explode() -> void:
 		for z in game.zombies.duplicate():
 			if is_instance_valid(z) and global_position.distance_to(z.global_position) <= radius:
 				z.take_damage(damage, false)
+		# OpenClaw is not in game.zombies; fireball must be able to hit it.
+		var b = game.get("boss")
+		if b != null and is_instance_valid(b) and b.has_method("is_alive") and b.is_alive() and global_position.distance_to(b.global_position) <= radius + 1.0:
+			b.take_damage(damage, false)
+			if String(b.get("kind")) == "openclaw" and game.has_method("_say_dialogue"):
+				game._say_dialogue("oc-2-05")
 		AudioGen.play_shotgun(game)
 	queue_free()

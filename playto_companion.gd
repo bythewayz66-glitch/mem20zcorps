@@ -109,6 +109,8 @@ func _physics_process(delta: float) -> void:
 				_attack_cd = ATTACK_CD
 				if z.has_method("take_damage"):
 					z.call("take_damage", ATTACK_DAMAGE, false)
+					if game.has_method("_say_dialogue"):
+						game._say_dialogue("pl-2-05")
 		else:
 			_move_toward(z.global_position, SPEED, delta)
 			_maybe_bark(true)
@@ -206,6 +208,8 @@ func _deliver_token() -> void:
 		t.set_process(true)
 		if t.has_method("_collect"):
 			t.call("_collect")
+	if game != null and is_instance_valid(game) and game.has_method("_say_dialogue"):
+		game._say_dialogue("pl-2-04")
 
 
 func _maybe_bark(loud: bool) -> void:

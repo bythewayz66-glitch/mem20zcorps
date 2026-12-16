@@ -155,6 +155,11 @@ var _radio_label: Label = null
 var _radio_toggle_btn: Button = null
 var _dialogue_seen: Dictionary = {}
 var _dialogue_cooldowns: Dictionary = {}
+var _dialogue_queue: Array = []
+var _idle_t := 0.0
+var _idle_pos := Vector3.ZERO
+var _pl_bark_flip := false
+var _track_lap_armed := false
 var _radio_key_down := false
 var _boss_box: VBoxContainer
 var _boss_label: Label
@@ -259,6 +264,8 @@ func _ready() -> void:
 		_spawn_tower_floor()
 		_show_banner("OPENCODE INC — FLOOR %d" % _tower_floor)
 		_say_dialogue("tw-2-0%d" % clampi(_tower_floor,1,5), true)
+		if _tower_floor >= 3 and _tower_floor <= 5:
+			_say_dialogue("tw-2-%d" % (9 + _tower_floor), true)  # PA recording tw-2-12/13/14
 	elif String(level["layout"]) == "track":
 		# Race track course (v1.16.0 base, v1.21.0 drivable car).
 		# Driving is on the track course only (no town driving, no carjacking).
@@ -2803,6 +2810,7 @@ func _roam_tick(delta: float) -> void:
 	else:
 		_roam_exit_armed = false
 	_waypoint_tick()
+	_playto_dialogue_tick(delta)
 	if _minimap != null:
 		_minimap.queue_redraw()
 	if _street_label != null and player != null:
@@ -3265,10 +3273,20 @@ func _drive_car(delta: float) -> void:
 	_track_car.rotation.y = _car_yaw
 	var forward := Vector3(-sin(_car_yaw), 0, -cos(_car_yaw))
 	var motion := forward * _car_speed * delta
+	var pre_speed := _car_speed
 	var col := _track_car.move_and_collide(motion)
 	if col != null:
 		# Arcade collision: stop dead on impact.
 		_car_speed = 0.0
+		if state == "track" and absf(pre_speed) > 6.0:
+			_say_dialogue("tr-2-04")
+	# Lap: arm on the far side of the course, finish crossing start/finish (z=20).
+	if state == "track":
+		if _track_car.global_position.z < -10.0:
+			_track_lap_armed = true
+		elif _track_lap_armed and _track_car.global_position.z > 18.0 and absf(_track_car.global_position.x) < 8.0:
+			_track_lap_armed = false
+			_say_dialogue("tr-2-05")
 	# Keep car inside track bounds.
 	var h: float = arena_half - 2.0
 	_track_car.global_position.x = clampf(_track_car.global_position.x, -h, h)
@@ -3399,6 +3417,7 @@ func _roof_openclaw_defeated() -> void:
 	_show_banner("OPENCLAW SLAIN!  GLIDE UNLOCKED")
 	_show_cutscene("OPENCLAW SLAIN — THE ROOF IS YOURS")
 	unlock_power("glide")
+	_say_dialogue("oc-2-08", true)
 	save_data["roof_cleared"] = true
 	GameSave.write_save(save_data)
 	_update_hud_all()
@@ -3577,6 +3596,7 @@ func _build_track_course() -> void:
 			save_data["tutorials_seen"] = seen
 		GameSave.write_save(save_data)
 		_show_banner("CAR SKILL LEARNED! Town driving/carjacking unlocked.")
+		_say_dialogue("tr-2-02", true)
 	else:
 		GameSave.write_save(save_data)
 
@@ -3833,14 +3853,21 @@ func _setup_event_if_needed() -> void:
 			m.body_entered.connect(func(body: Node) -> void:
 				if body == player and is_instance_valid(m):
 					_event_cache_remaining -= 1
+					_say_dialogue("ev-2-%02d" % (11 - _event_cache_remaining), true)  # ev-2-09/10/11 per cache
 					AudioGen.play_pickup(self)
 					m.queue_free()
 					if _event_cache_remaining <= 0:
 						_event_complete()
 			)
 		_show_banner("LOST CACHE: Find 3 markers")
+		_say_dialogue("ev-2-07", true)
+		_say_dialogue("ev-2-08", true)
 	elif layout == "event_supply":
 		_show_banner("SUPPLY RUN: Clear the zombies")
+		_say_dialogue("ev-2-01", true)
+		_say_dialogue("ev-2-02", true)
+		_say_dialogue("ev-2-03", true)
+		_say_dialogue("ev-2-04", true)
 
 
 func _apply_event_return_if_needed() -> void:
@@ -3901,10 +3928,10 @@ func _event_complete() -> void:
 		run["event_return"] = true
 	GameSave.launch_run = run
 	_show_banner("EVENT COMPLETE! +%d TOKENS +1 SPECIAL" % reward)
-	if String(level.get("layout","")) == "event_supply_run":
+	if String(level.get("layout","")) == "event_supply":
 		_say_dialogue("ev-2-05", true)
 		_say_dialogue("ev-2-06", true)
-	elif String(level.get("layout","")) == "event_lost_cache":
+	elif String(level.get("layout","")) == "event_cache":
 		_say_dialogue("ev-2-12", true)
 	_fade_out_and_change_scene()
 
@@ -4887,6 +4914,33 @@ func _toggle_radio() -> void:
 		_radio_label.visible = false
 
 
+func _playto_dialogue_tick(delta: float) -> void:
+	# Batch 2 Playto barks (pl-2-01/02/03/06): ambient NPC / cop near
+	# Playto, and Jesse idle 30 s with Playto near. 60 s bark cooldowns
+	# in _say_dialogue keep these from spamming.
+	if _playto == null or not is_instance_valid(_playto) or player == null or _driving:
+		return
+	var ppos: Vector3 = _playto.global_position
+	for n in _npcs:
+		if is_instance_valid(n) and (n as Node3D).global_position.distance_to(ppos) < 5.0:
+			_pl_bark_flip = not _pl_bark_flip
+			_say_dialogue("pl-2-01" if _pl_bark_flip else "pl-2-02")
+			break
+	if _noise < 50.0:
+		for c in _cops:
+			if is_instance_valid(c) and (c as Node3D).global_position.distance_to(ppos) < 5.0:
+				_say_dialogue("pl-2-03")
+				break
+	if player.global_position.distance_to(_idle_pos) > 0.5:
+		_idle_pos = player.global_position
+		_idle_t = 0.0
+	else:
+		_idle_t += delta
+		if _idle_t >= 30.0 and player.global_position.distance_to(ppos) < 6.0:
+			_idle_t = 0.0
+			_say_dialogue("pl-2-06", true)
+
+
 func _say_dialogue(id: String, force: bool = false) -> void:
 	# Batch 2 wiring: verbatim lines by id. Story lines fire once per save; barks no-repeat 60s.
 	if id == "":
@@ -4899,7 +4953,7 @@ func _say_dialogue(id: String, force: bool = false) -> void:
 	if not force and (now - last) < 60.0:
 		return
 	# story lines fire once per save
-	var once_ids := ["ev-2-01","ev-2-02","ev-2-03","ev-2-04","ev-2-05","ev-2-06","ev-2-07","ev-2-08","ev-2-09","ev-2-10","ev-2-11","ev-2-12","tw-2-01","tw-2-02","tw-2-03","tw-2-04","tw-2-05","tw-2-06","oc-2-01","oc-2-02","oc-2-04","oc-2-06","oc-2-07","oc-2-08","tr-2-02","tr-2-03"]
+	var once_ids := ["ev-2-01","ev-2-02","ev-2-03","ev-2-04","ev-2-05","ev-2-06","ev-2-07","ev-2-08","ev-2-09","ev-2-10","ev-2-11","ev-2-12","tw-2-01","tw-2-02","tw-2-03","tw-2-04","tw-2-05","tw-2-06","tw-2-12","tw-2-13","tw-2-14","oc-2-01","oc-2-04","oc-2-06","oc-2-07","oc-2-08","tr-2-02","tr-2-03"]
 	if id in once_ids:
 		if bool(_dialogue_seen.get(id, false)):
 			return
@@ -4910,7 +4964,20 @@ func _say_dialogue(id: String, force: bool = false) -> void:
 			(save_data["dialogue_seen"] as Dictionary)[id] = true
 			GameSave.write_save(save_data)
 	_dialogue_cooldowns[id] = now
-	_show_banner(line)
+	# OpenClaw machine voice (v1.30): real generated audio for oc-2-01..07,
+	# text banner stays. Missing file = text only, never a placeholder sound.
+	if id.begins_with("oc-2-0") and id != "oc-2-08":
+		var stream := load("res://audio/openclaw/%s.ogg" % id) as AudioStream
+		if stream != null:
+			var p := AudioStreamPlayer.new()
+			p.stream = stream
+			add_child(p)
+			p.play()
+			p.finished.connect(p.queue_free)
+	if _banner_t > 0.3:
+		_dialogue_queue.append(line)
+	else:
+		_show_banner(line)
 
 
 func _show_banner(text: String) -> void:
@@ -5148,6 +5215,8 @@ func _process(delta: float) -> void:
 		_banner_t -= delta
 		if _banner_t < 1.0:
 			_banner.modulate.a = clampf(_banner_t, 0.0, 1.0)
+	elif not _dialogue_queue.is_empty():
+		_show_banner(String(_dialogue_queue.pop_front()))
 	_update_radio(delta)
 	if _pack_downloading and _pack_download_http != null and is_instance_valid(_pack_download_http):
 		var got := _pack_download_http.get_downloaded_bytes()
