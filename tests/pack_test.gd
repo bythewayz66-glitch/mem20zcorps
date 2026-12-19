@@ -186,7 +186,7 @@ func _test_pack_loading() -> void:
 	DirAccess.make_dir_recursive_absolute(abs_out)
 	var godot_bin := OS.get_environment("GODOT_BIN")
 	if godot_bin == "":
-		godot_bin = "/usr/local/bin/godot4"
+		godot_bin = OS.get_executable_path()
 	var project_path := ProjectSettings.globalize_path("res://")
 	# Run build script
 	var args := PackedStringArray(["tools/build_packs.py", "--out", out_dir, "--godot", godot_bin])

@@ -224,7 +224,7 @@ func _test_script_override_proof() -> void:
 	# by building a mini project in /tmp and running godot headless.
 	var godot_bin := OS.get_environment("GODOT_BIN")
 	if godot_bin == "":
-		godot_bin = "/usr/local/bin/godot4"
+		godot_bin = OS.get_executable_path()
 	var py := "import subprocess,os,sys,tempfile,shutil,textwrap\n" + \
 	"d=tempfile.mkdtemp(prefix='zcpkg')\n" + \
 	"open(d+'/project.godot','w').write('[application]\\nconfig/name=\\\"pk\\\"\\n')\n" + \

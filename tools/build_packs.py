@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -120,7 +121,7 @@ def godot_export_pack(godot: str, preset: str, out_path: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="dist/packs", help="Output directory for .pck files")
-    ap.add_argument("--godot", default=os.environ.get("GODOT_BIN", "/usr/local/bin/godot4"))
+    ap.add_argument("--godot", default=os.environ.get("GODOT_BIN") or shutil.which("godot") or shutil.which("godot4") or "/usr/local/bin/godot4")
     ap.add_argument("--list-only", action="store_true", help="Print derived file lists and exit")
     args = ap.parse_args()
 

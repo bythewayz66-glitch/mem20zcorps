@@ -1,0 +1,60 @@
+name: Godot tests
+
+# Runs all 23 headless test scripts in tests/ on every push.
+# The import step is the slow part (the models/ tree is ~800 MB);
+# export-templates/ (~425 MB) is not needed for tests and is skipped
+# via sparse checkout.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - name: Checkout (skip export templates)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/export-templates/
+          sparse-checkout-cone-mode: false
+
+      - name: Install Godot ${{ env.GODOT_VERSION }} (headless)
+        run: |
+          set -euo pipefail
+          URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o /tmp/godot.zip "$URL"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          echo "GODOT_BIN=/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+          "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" --version
+
+      - name: Import project
+        run: |
+          set -uo pipefail
+          timeout 2400 "$GODOT_BIN" --headless --path . --import > import.log 2>&1
+          code=$?
+          tail -5 import.log
+          echo "import exit=$code"
+          test "$code" -eq 0
+          test -d .godot/imported
+
+      - name: Run all test scripts
+        run: tools/run_tests.sh
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: |
+            import.log
+            /tmp/zcorpse-test-*.log
+          if-no-files-found: warn
